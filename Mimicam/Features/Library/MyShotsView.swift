@@ -121,8 +121,8 @@ enum ProjectFilter: CaseIterable {
     func matches(_ project: Project) -> Bool {
         switch self {
         case .all: true
-        case .inProgress: !project.isEditReady
-        case .edited: project.isEditReady
+        case .inProgress: !LibraryFormat.isEditReady(project)
+        case .edited: LibraryFormat.isEditReady(project)
         }
     }
 }
@@ -135,8 +135,8 @@ enum ShotFilter: Hashable {
     var title: String {
         switch self {
         case .hasTakes: "Has takes"
-        case .move(let move): move.label
-        case .shotType(let type): ShotPlan.label(forShotType: type)
+        case .move(let move): LibraryFormat.move(move)
+        case .shotType(let type): LibraryFormat.shotType(type)
         }
     }
 
@@ -176,7 +176,7 @@ struct ProjectRow: View {
                         .foregroundStyle(DS.Palette.ink)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(project.progressLine)
+                    Text(LibraryFormat.progressLine(project))
                         .font(DS.Typography.detail)
                         .foregroundStyle(DS.Palette.mute)
                 }
@@ -196,7 +196,7 @@ struct ProjectRow: View {
                     ShotThumbnail(path: shot.thumbnailPath)
                         .frame(width: side, height: DS.Size.filmstripHeight)
                         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
-                        .opacity(project.isFilmed(shot) ? 1 : DS.Opacity.unfilmed)
+                        .opacity(LibraryFormat.isFilmed(shot, in: project) ? 1 : DS.Opacity.unfilmed)
                 }
             }
         }
@@ -268,7 +268,7 @@ struct MovePill: View {
                 .renderingMode(.template)
                 .resizable()
                 .frame(width: DS.Size.tileBadgeIcon, height: DS.Size.tileBadgeIcon)
-            Text(move.label).font(DS.Typography.caption)
+            Text(LibraryFormat.move(move)).font(DS.Typography.caption)
         }
         .foregroundStyle(DS.Palette.paper)
         .padding(.horizontal, DS.Spacing.sPlus)
@@ -294,9 +294,11 @@ struct ShotThumbnail: View {
 
 // MARK: - Labels and progress
 
-extension MoveType {
-    var label: String {
-        switch self {
+/// Labels and progress for projects and shots. Plain functions rather than extensions,
+/// so the shared contract types stay untouched (AGENTS.md).
+enum LibraryFormat {
+    static func move(_ move: MoveType) -> String {
+        switch move {
         case .staticShot: "Static"
         case .pushIn: "Push in"
         case .pullOut: "Pull out"
@@ -305,29 +307,33 @@ extension MoveType {
         case .tilt: "Tilt"
         }
     }
-}
 
-extension ShotPlan {
     /// "close-up" → "Close-up", "top-down" → "Top-down".
-    static func label(forShotType type: String) -> String {
+    static func shotType(_ type: String) -> String {
         type.prefix(1).uppercased() + type.dropFirst()
     }
-}
 
-extension Project {
-    func takes(for shot: Shot) -> [Take] { takes.filter { $0.shotID == shot.id } }
+    static func takes(in project: Project, for shot: Shot) -> [Take] {
+        project.takes.filter { $0.shotID == shot.id }
+    }
 
     /// A shot counts as filmed once one of its takes is kept, as on Home.
-    func isFilmed(_ shot: Shot) -> Bool { takes.contains { $0.shotID == shot.id && $0.isKept } }
+    static func isFilmed(_ shot: Shot, in project: Project) -> Bool {
+        project.takes.contains { $0.shotID == shot.id && $0.isKept }
+    }
 
-    var filmedCount: Int { analysis.shots.filter(isFilmed).count }
+    static func filmedCount(_ project: Project) -> Int {
+        project.analysis.shots.filter { isFilmed($0, in: project) }.count
+    }
 
-    var isEditReady: Bool { !analysis.shots.isEmpty && filmedCount == analysis.shots.count }
+    static func isEditReady(_ project: Project) -> Bool {
+        !project.analysis.shots.isEmpty && filmedCount(project) == project.analysis.shots.count
+    }
 
     /// "3/5 · Dec 3" or "Edit ready · Nov 30".
-    var progressLine: String {
-        let date = updatedAt.formatted(.dateTime.month(.abbreviated).day())
-        let progress = isEditReady ? "Edit ready" : "\(filmedCount)/\(analysis.shots.count)"
+    static func progressLine(_ project: Project) -> String {
+        let date = project.updatedAt.formatted(.dateTime.month(.abbreviated).day())
+        let progress = isEditReady(project) ? "Edit ready" : "\(filmedCount(project))/\(project.analysis.shots.count)"
         return "\(progress) · \(date)"
     }
 }

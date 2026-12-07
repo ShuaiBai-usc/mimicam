@@ -23,7 +23,7 @@ struct LibrarySearchView: View {
         guard !words.isEmpty else { return [] }
         return projects.flatMap { project in
             project.analysis.shots.compactMap { shot in
-                let text = [project.analysis.title, shot.summary, shot.plan.move.type.label, shot.plan.shotType]
+                let text = [project.analysis.title, shot.summary, LibraryFormat.move(shot.plan.move.type), shot.plan.shotType]
                     .joined(separator: " ").lowercased()
                 return words.allSatisfy { text.contains($0) } ? ShotDetailRoute.Item(project: project, shot: shot) : nil
             }

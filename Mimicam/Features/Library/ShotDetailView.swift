@@ -16,7 +16,7 @@ struct ShotDetailRoute: Hashable {
         let project: Project
         let shot: Shot
         var id: String { "\(project.id)-\(shot.id)" }
-        var takeCount: Int { project.takes(for: shot).count }
+        var takeCount: Int { LibraryFormat.takes(in: project, for: shot).count }
     }
 }
 
@@ -85,7 +85,7 @@ struct ShotDetailView: View {
         } label: {
             HStack(spacing: DS.Spacing.s) {
                 SetupChip(icon: "icon-cube", label: "\(plan.lensMM)mm")
-                SetupChip(icon: "icon-route", label: plan.move.type.label)
+                SetupChip(icon: "icon-route", label: LibraryFormat.move(plan.move.type))
                 SetupChip(icon: "icon-sun", label: plan.lights.count == 1 ? "1 light" : "\(plan.lights.count) lights")
             }
         }
@@ -96,7 +96,7 @@ struct ShotDetailView: View {
     // MARK: Takes
 
     private func takes(project: Project, shot: Shot) -> some View {
-        let takes = project.takes(for: shot)
+        let takes = LibraryFormat.takes(in: project, for: shot)
         return VStack(alignment: .leading, spacing: DS.Spacing.home) {
             HStack {
                 Text("Takes")
