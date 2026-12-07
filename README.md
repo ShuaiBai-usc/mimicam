@@ -117,7 +117,7 @@ Each person works with a coding agent, one task card per agent session:
 
 ## Links
 
-- PRD: [mimicam PRD v2](https://docs.google.com/document/d/1LSko6j_p9BpQDfH1JwtRMXPvTRBfAzF25XBIDIPdx8c/edit)
+- PRD: [mimicam PRD](https://docs.google.com/document/d/1LSko6j_p9BpQDfH1JwtRMXPvTRBfAzF25XBIDIPdx8c/edit)
 - Design: [Figma file 579, page v4 · Hi-fi prototype](https://www.figma.com/design/Wh4Txt5A0Tl2r2v4zBdXwV/579?node-id=50-2)
 - Build plan: [mimicam · 4-Day Build Plan](https://claude.ai/artifact/RB89JFx5NBHrctKJQFthj7)
 - Usability testing: [Usability Test Tracker](https://docs.google.com/spreadsheets/d/1yznW_iHksUJkZGrz_BaHJb3CBoTx0IaDCbMKIyIPbok)
