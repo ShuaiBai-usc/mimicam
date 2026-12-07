@@ -31,20 +31,12 @@ struct HomeView: View {
         .task { projects = await services.store.loadAll() }
     }
 
+    /// The Figma frame also has a "C" avatar on the right. It is left out on
+    /// purpose (P1 decision, 7 Dec): it only repeated the Profile tab. The header
+    /// keeps the avatar's 40 pt height so the layout below does not move.
     private var header: some View {
-        HStack {
-            Wordmark()
-            Spacer()
-            Button { router.tab = .profile } label: {
-                Text("C")
-                    .font(DS.Typography.cardTitle)
-                    .foregroundStyle(DS.Palette.paper)
-                    .frame(width: DS.Size.navButton, height: DS.Size.navButton)
-                    .background(DS.Palette.ink, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Profile")
-        }
+        Wordmark()
+            .frame(maxWidth: .infinity, minHeight: DS.Size.navButton, alignment: .leading)
     }
 
     private var continueHeader: some View {

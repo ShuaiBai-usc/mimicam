@@ -67,7 +67,7 @@ enum DS {
         static let segmentOff = Font.custom("Inter-Medium", size: 14, relativeTo: .subheadline) // unselected segment
         static let tile = Font.custom("Inter-Medium", size: 12, relativeTo: .caption)           // Gear tile label
         static let marker = Font.custom("Inter-Bold", size: 12, relativeTo: .caption)           // Checklist row number
-        static let cardTitle = Font.custom("Inter-SemiBold", size: 15, relativeTo: .subheadline) // "Candle unboxing" on Home and in the sheet, avatar initial
+        static let cardTitle = Font.custom("Inter-SemiBold", size: 15, relativeTo: .subheadline) // "Candle unboxing" on Home and in the sheet
         static let subtitle = Font.custom("Inter-Regular", size: 14, relativeTo: .subheadline)  // "Turn any video into a shot plan"
         static let action = Font.custom("Inter-SemiBold", size: 14, relativeTo: .subheadline)   // "Paste"
         static let micro = Font.custom("Inter-Medium", size: 11, relativeTo: .caption2)         // "From clipboard"
