@@ -9,9 +9,14 @@ struct MimicamApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(router)
-                .environment(\.services, services)
+            // LOCAL TEST BRANCH ONLY, never merge: opens the P2 Gemini check
+            // with the live analysis service instead of the app.
+            GeminiCheckView()
+                .environment(\.services, {
+                    var live = Services.mock
+                    live.analysis = GeminiAnalysisService()
+                    return live
+                }())
         }
     }
 }
