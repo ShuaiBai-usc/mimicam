@@ -6,10 +6,21 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppRouter.self) private var router
+    /// First launch shows onboarding (P1-05); Skip or the last button sets this.
+    @AppStorage(OnboardingView.doneKey) private var hasOnboarded = false
 
     var body: some View {
+        if hasOnboarded {
+            main
+        } else {
+            OnboardingView()
+                .transition(.opacity)
+        }
+    }
+
+    private var main: some View {
         @Bindable var router = router
-        NavigationStack(path: $router.path) {
+        return NavigationStack(path: $router.path) {
             tabContent
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     MimicTabBar(selection: $router.tab) {

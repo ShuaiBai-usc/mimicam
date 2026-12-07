@@ -36,6 +36,8 @@ enum DS {
         static let inkFaded = Color(hex: 0x0E0E10, opacity: 0.28) // middle "mi" of the wordmark
         static let paperMuted = Color(hex: 0xFFFFFF, opacity: 0.6) // subtitle on the Hero card
         static let nightScrim = Color(hex: 0x141416, opacity: 0.96) // bottom of the Hero card scrim
+        static let paperFaded = Color(hex: 0xFFFFFF, opacity: 0.38) // middle "mi" of the wordmark on Welcome
+        static let signalGlow = Color(hex: 0xFF5A1F, opacity: 0.28) // Welcome glow center
     }
 
     /// Drop shadows, read from the Figma effect on each layer.
@@ -71,11 +73,15 @@ enum DS {
         static let subtitle = Font.custom("Inter-Regular", size: 14, relativeTo: .subheadline)  // "Turn any video into a shot plan"
         static let action = Font.custom("Inter-SemiBold", size: 14, relativeTo: .subheadline)   // "Paste"
         static let micro = Font.custom("Inter-Medium", size: 11, relativeTo: .caption2)         // "From clipboard"
+        static let wordmarkLarge = Font.custom("Sora-ExtraBold", size: 46, relativeTo: .largeTitle) // "mimicam" on Welcome
+        static let onboardingTitle = Font.custom("Sora-Bold", size: 28, relativeTo: .title)     // "Find a shot you love"
+        static let tagline = Font.custom("Inter-Regular", size: 17, relativeTo: .body)          // "See it. Mimic it."
     }
 
     /// Letter spacing in points, used with `.tracking(_:)`.
     enum Tracking {
         static let wordmark: CGFloat = -1.2   // -4% of 30
+        static let wordmarkLarge: CGFloat = -1.84 // -4% of 46
         static let sora: CGFloat = -0.03      // multiply by font size: Sora titles are -3%
         static let section: CGFloat = -0.2    // "Continue"
         static let caption: CGFloat = 0.66    // "YOUR GEAR", +6% of 11
@@ -95,6 +101,14 @@ enum DS {
         static let card: CGFloat = 20     // text inset inside the Hero card
         /// Sheet bottom padding from the screen edge, home indicator included.
         static let sheetBottom: CGFloat = 42
+        /// Onboarding: Skip to visual, visual to dots, dots to title.
+        static let onboardingGap: CGFloat = 32
+        static let onboardingTitleGap: CGFloat = 20
+        static let onboardingBodyGap: CGFloat = 7
+        /// Welcome: app icon top below the safe area (262 - 54), icon to wordmark, wordmark to tagline.
+        static let welcomeTop: CGFloat = 208
+        static let welcomeIconGap: CGFloat = 30
+        static let taglineInset: CGFloat = 7
         static let m: CGFloat = 16
         /// Screen side margin in every v4 frame (393 pt wide, content 345 pt).
         static let screen: CGFloat = 24
@@ -110,6 +124,7 @@ enum DS {
         static let panel: CGFloat = 24     // 3D plan card, score card
         static let hero: CGFloat = 28      // Hero card on Home
         static let sheet: CGFloat = 34     // bottom sheet top corners
+        static let appIcon: CGFloat = 28.75 // 128 pt app icon on Welcome
         static let progress: CGFloat = 2   // project progress bar
         static let badge: CGFloat = 11     // "3/5" / "Edit ready" badge
         static let suggestion: CGFloat = 14 // Clipboard suggestion, upload icon box
@@ -160,5 +175,12 @@ enum DS {
         static let clearButton: CGFloat = 30
         static let uploadIcon: CGFloat = 48
         static let detectedThumb = CGSize(width: 48, height: 64)
+        static let onboardingVisualHeight: CGFloat = 404
+        static let welcomeIcon: CGFloat = 128
+        static let dot: CGFloat = 6
+        static let dotActive: CGFloat = 20
+        /// Welcome glow: an ellipse 280.7 x 1065 centered at 61% of the screen height.
+        static let welcomeGlow = CGSize(width: 280.7, height: 1065)
+        static let welcomeGlowCenterY: CGFloat = 0.6
     }
 }
