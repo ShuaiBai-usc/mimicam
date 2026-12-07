@@ -31,6 +31,16 @@ enum DS {
         static let night = Color(hex: 0x141416)       // Hero card on Home, 3D plan card
         static let track = Color(hex: 0xE4E4E7)       // score bar track on Take review
         static let grabber = Color(hex: 0xD4D4D8)     // sheet grabber
+        static let faint = Color(hex: 0xA1A1AA)       // inactive tab icons (Tab bar 51:286)
+        static let barFill = Color(hex: 0xFFFFFF, opacity: 0.94) // tab bar background over a blur
+    }
+
+    /// Drop shadows, read from the Figma effect on each layer.
+    enum Shadow {
+        /// Selected segment: y 1, blur 4, black 8%.
+        static let segment = (color: Color.black.opacity(0.08), radius: CGFloat(2), y: CGFloat(1))
+        /// Center + in the tab bar: y 6, blur 16, Signal 35%.
+        static let shoot = (color: Color(hex: 0xFF5A1F, opacity: 0.35), radius: CGFloat(8), y: CGFloat(6))
     }
 
     enum Typography {
@@ -47,6 +57,13 @@ enum DS {
         static let body = Font.custom("Inter-Regular", size: 16, relativeTo: .body)             // Body · 16 Regular
         static let label = Font.custom("Inter-Medium", size: 13, relativeTo: .subheadline)      // Label · 13 Medium
         static let caption = Font.custom("Inter-SemiBold", size: 11, relativeTo: .caption2)     // CAPTION · 11 SEMI BOLD, uppercase
+        static let rowTitle = Font.custom("Inter-Medium", size: 15, relativeTo: .subheadline)   // Checklist row title
+        static let detail = Font.custom("Inter-Regular", size: 13, relativeTo: .footnote)       // Checklist row detail
+        static let chip = Font.custom("Inter-Medium", size: 13, relativeTo: .subheadline)       // Chip label
+        static let segment = Font.custom("Inter-SemiBold", size: 14, relativeTo: .subheadline)  // selected segment
+        static let segmentOff = Font.custom("Inter-Medium", size: 14, relativeTo: .subheadline) // unselected segment
+        static let tile = Font.custom("Inter-Medium", size: 12, relativeTo: .caption)           // Gear tile label
+        static let marker = Font.custom("Inter-Bold", size: 12, relativeTo: .caption)           // Checklist row number
     }
 
     /// Letter spacing in points, used with `.tracking(_:)`.
@@ -59,7 +76,11 @@ enum DS {
 
     enum Spacing {
         static let xs: CGFloat = 4
+        static let xsPlus: CGFloat = 6    // tile badge inset
         static let s: CGFloat = 8
+        static let sPlus: CGFloat = 10    // sheet top padding
+        static let sm: CGFloat = 12       // checklist row vertical padding
+        static let row: CGFloat = 14      // checklist row gap, chip side padding
         static let m: CGFloat = 16
         /// Screen side margin in every v4 frame (393 pt wide, content 345 pt).
         static let screen: CGFloat = 24
@@ -84,6 +105,27 @@ enum DS {
         static let navButton: CGFloat = 40    // back / more / share in the nav bar
         static let navBarHeight: CGFloat = 48
         static let tabBarHeight: CGFloat = 83
+        /// Tab bar above the home indicator: 83 - 34.
+        static let tabBarContent: CGFloat = 49
+        /// Center + in the tab bar: 56 circle whose top sits 6 pt above the bar.
+        static let shootButton: CGFloat = 56
+        static let shootRise: CGFloat = 6
+        static let activeDot: CGFloat = 4
+        static let activeDotGap: CGFloat = 5  // icon bottom to dot top
+        static let tabIconTop: CGFloat = 12   // bar top to tab icon top
         static let icon: CGFloat = 24
+        static let iconSmall: CGFloat = 16    // inside the 34 pt icon button
+        static let iconNav: CGFloat = 20      // inside the 40 pt nav button
+        static let iconTile: CGFloat = 28     // gear tile icon
+        static let marker: CGFloat = 26       // checklist row number and check
+        static let chipHeight: CGFloat = 34
+        static let segmentHeight: CGFloat = 36
+        static let tileWidth: CGFloat = 108
+        static let tileHeight: CGFloat = 92
+        static let tileBadge: CGFloat = 20
+        static let tileBadgeIcon: CGFloat = 13
+        static let tileBorder: CGFloat = 2
+        static let grabber = CGSize(width: 36, height: 5)
+        static let hairline: CGFloat = 1
     }
 }

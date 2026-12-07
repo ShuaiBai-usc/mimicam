@@ -32,12 +32,15 @@ Figma file: `579` (key `Wh4Txt5A0Tl2r2v4zBdXwV`). Link to any node with
 
 | Figma component (Design system page) | Node | SwiftUI | Status |
 |---|---|---|---|
-| Button (Primary, Secondary, Signal, Disabled) | `51:295` | `MimicamButtonStyle` in `DesignSystem/Components.swift` | Starter. Secondary in v4 is a Mist fill with no border; the starter draws a white fill with a Line border (fix in P1-02) |
-| Chip (On, Off) | `51:300` | | P1-02 |
-| Checklist row (Todo, Done) | `51:318` | | P1-02 |
-| Toggle (On, Off) | `102:1090` | | P1-02 |
-| Gear tile (On, Off) | `177:2989` | | P1-02 |
-| Tab bar | `51:286` | `MimicTabBar` in `App/RootView.swift` | Starter; Figma variants still say Community and Projects, v4 frames say Discover and My shots |
+| Button (Primary, Secondary, Signal, Disabled) | `51:295` | `.buttonStyle(MimicamButtonStyle(kind:))`; Disabled is `.disabled(true)` | Done (P1-02). Secondary is a Mist fill with no border, as in v4 |
+| Chip (On, Off) | `51:300` | `Chip(label:isOn:action:)` | Done (P1-02) |
+| Checklist row (Todo, Done) | `51:318` | `ChecklistRow(number:title:detail:isDone:onToggle:)` | Done (P1-02) |
+| Toggle (On, Off) | `102:1090` | `Toggle(...).toggleStyle(.mimicam)` | Done (P1-02) |
+| Gear tile (On, Off) | `177:2989` | `GearTile(icon:label:isOn:action:)` | Done (P1-02) |
+| Icon button (34 sheet close, 40 nav) | v4 frames | `IconButton(icon:label:size:action:)` with `.sheet` / `.nav` | Done (P1-02) |
+| Segmented control | v4 My shots `55:479` | `SegmentedControl(selection:options:)` | Done (P1-02) |
+| Bottom sheet (grabber, title, close) | v4 sheets, e.g. `151:1095` | `.mimicamSheet(isPresented:height:)` + `SheetHeader(title:onClose:)` | Done (P1-02) |
+| Tab bar | `51:286` | `MimicTabBar` in `App/RootView.swift` | Done (P1-03). Icons only, as in v4; the names Home, Discover, My shots, Profile are VoiceOver labels (the Figma variants still say Community and Projects) |
 | Icons (41 icons, 24 pt) | `51:34` | Asset catalog `Icons/`: `Image("icon-plus")` for `icon/plus`, template rendering so `.foregroundStyle` tints them | Done (P1-00) |
 | Status bar, Home indicator | `51:212`, `51:217` | System | Not built |
 
