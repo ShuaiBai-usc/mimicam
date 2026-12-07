@@ -1,0 +1,46 @@
+// The set of services the app runs with, injected through the SwiftUI environment.
+// Views read `@Environment(\.services) private var services` and never create
+// a service themselves. Owner: P5.
+
+import SwiftUI
+
+struct Services {
+    var analysis: any AnalysisService
+    var planAdapter: any PlanAdapter
+    var roomScanner: any RoomScanner
+    var capture: any CaptureService
+    var scoring: any ScoringService
+    var edit: any EditService
+    var store: any ProjectStore
+
+    /// Everything mocked. Used by previews and by DemoMode until Live versions exist.
+    static let mock = Services(
+        analysis: MockAnalysisService(),
+        planAdapter: MockPlanAdapter(),
+        roomScanner: MockRoomScanner(),
+        capture: MockCaptureService(),
+        scoring: MockScoringService(),
+        edit: MockEditService(),
+        store: MockProjectStore()
+    )
+
+    /// The services the app launches with.
+    /// Each owner swaps their Mock for the Live version here when it is ready,
+    /// e.g. `s.analysis = GeminiAnalysisService()`. In DemoMode, P2-06 makes the
+    /// Live analysis return the cached response instead of calling the network.
+    static func forLaunch() -> Services {
+        let s = Services.mock
+        return s
+    }
+}
+
+private struct ServicesKey: EnvironmentKey {
+    static let defaultValue: Services = .mock
+}
+
+extension EnvironmentValues {
+    var services: Services {
+        get { self[ServicesKey.self] }
+        set { self[ServicesKey.self] = newValue }
+    }
+}

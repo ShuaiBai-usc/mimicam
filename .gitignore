@@ -1,0 +1,24 @@
+# Secrets
+Config/Secrets.xcconfig
+*.env
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+.swiftpm/
+Packages/
+
+# macOS
+.DS_Store
+
+# Agents
+.claude/settings.local.json

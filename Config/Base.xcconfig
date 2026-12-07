@@ -1,0 +1,11 @@
+// Build settings shared by Debug and Release.
+// Personal values live in Secrets.xcconfig, which is gitignored.
+// Copy Secrets.example.xcconfig to Secrets.xcconfig and fill it in.
+
+// Change this to a bundle id under your own Apple developer team if signing fails.
+MIMICAM_BUNDLE_ID = edu.usc.idsn579.mimicam
+
+// Gemini API key. Read at runtime through Info.plist (key: GeminiAPIKey).
+GEMINI_API_KEY =
+
+#include? "Secrets.xcconfig"

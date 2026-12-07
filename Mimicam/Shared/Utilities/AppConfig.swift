@@ -1,0 +1,31 @@
+// Runtime configuration: DemoMode and secrets. Owner: P1.
+
+import Foundation
+
+enum AppConfig {
+    /// DemoMode replays the bundled demo video, the cached Gemini response and the
+    /// cached room scan, so the demo runs with no network. On by default in Debug.
+    /// Toggle it in Profile (P1-07) or with the launch argument `-demoMode NO`.
+    static var isDemoMode: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: demoModeKey) == nil {
+                #if DEBUG
+                return true
+                #else
+                return false
+                #endif
+            }
+            return UserDefaults.standard.bool(forKey: demoModeKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: demoModeKey) }
+    }
+
+    /// Gemini API key from Config/Secrets.xcconfig, through Info.plist.
+    /// Empty when Secrets.xcconfig is missing.
+    static var geminiAPIKey: String {
+        let value = Bundle.main.object(forInfoDictionaryKey: "GeminiAPIKey") as? String ?? ""
+        return value.hasPrefix("$(") ? "" : value
+    }
+
+    private static let demoModeKey = "demoMode"
+}

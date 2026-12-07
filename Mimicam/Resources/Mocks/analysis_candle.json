@@ -1,0 +1,613 @@
+{
+  "id": "6F1E2D3C-0000-4000-8000-0000000003E8",
+  "title": "Candle unboxing",
+  "duration": 18.0,
+  "shots": [
+    {
+      "id": "6F1E2D3C-0000-4000-8000-000000000064",
+      "index": 1,
+      "start": 0.0,
+      "end": 3.2,
+      "summary": "Hands slide the candle box into frame",
+      "plan": {
+        "shotType": "top-down",
+        "lensMM": 26,
+        "camera": {
+          "position": {
+            "x": 0,
+            "y": 0.62,
+            "z": 0.05
+          },
+          "tiltDeg": -88
+        },
+        "move": {
+          "type": "staticShot",
+          "distance": 0,
+          "duration": 3.2,
+          "end": {
+            "position": {
+              "x": 0,
+              "y": 0.62,
+              "z": 0.05
+            },
+            "tiltDeg": -88
+          }
+        },
+        "lights": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000065",
+            "role": "key",
+            "gear": "softbox",
+            "position": {
+              "x": -0.8,
+              "y": 0.6,
+              "z": 0.4
+            },
+            "intensity": 0.8,
+            "note": "Softbox at 45\u00b0 camera-left, about 80 cm from the box"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000066",
+            "role": "fill",
+            "gear": "reflector",
+            "position": {
+              "x": 0.7,
+              "y": 0.25,
+              "z": 0.4
+            },
+            "intensity": 0.4,
+            "note": "White reflector camera-right to soften shadows"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000067",
+            "role": "rim",
+            "gear": "ledPanel",
+            "position": {
+              "x": 0.4,
+              "y": 0.5,
+              "z": -0.7
+            },
+            "intensity": 0.5,
+            "note": "Small LED behind the box, warm, low power"
+          }
+        ],
+        "subjects": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000068",
+            "kind": "person",
+            "label": "Your hands",
+            "position": {
+              "x": 0,
+              "y": -0.1,
+              "z": 0.45
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000069",
+            "kind": "prop",
+            "label": "Candle box",
+            "position": {
+              "x": 0,
+              "y": 0.05,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-00000000006A",
+            "kind": "prop",
+            "label": "Plant",
+            "position": {
+              "x": -0.35,
+              "y": 0.15,
+              "z": -0.25
+            },
+            "removable": true
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-00000000006B",
+            "kind": "prop",
+            "label": "Mug",
+            "position": {
+              "x": 0.32,
+              "y": 0.05,
+              "z": -0.12
+            },
+            "removable": true
+          }
+        ],
+        "setupSteps": [
+          "Clear the table except the candle box, plant and mug",
+          "Put the box in the center of the table, label facing the camera",
+          "Mount the phone on the tripod about 60 cm above the table, pointing straight down"
+        ]
+      }
+    },
+    {
+      "id": "6F1E2D3C-0000-4000-8000-0000000000C8",
+      "index": 2,
+      "start": 3.2,
+      "end": 6.8,
+      "summary": "The lid comes off with a soft pop",
+      "plan": {
+        "shotType": "close-up",
+        "lensMM": 35,
+        "camera": {
+          "position": {
+            "x": 0,
+            "y": 0.14,
+            "z": 0.32
+          },
+          "tiltDeg": -14
+        },
+        "move": {
+          "type": "pushIn",
+          "distance": 0.08,
+          "duration": 3.6,
+          "end": {
+            "position": {
+              "x": 0,
+              "y": 0.13,
+              "z": 0.24
+            },
+            "tiltDeg": -16
+          }
+        },
+        "lights": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000C9",
+            "role": "key",
+            "gear": "softbox",
+            "position": {
+              "x": -0.8,
+              "y": 0.6,
+              "z": 0.4
+            },
+            "intensity": 0.8,
+            "note": "Softbox at 45\u00b0 camera-left, about 80 cm from the box"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000CA",
+            "role": "fill",
+            "gear": "reflector",
+            "position": {
+              "x": 0.7,
+              "y": 0.25,
+              "z": 0.4
+            },
+            "intensity": 0.4,
+            "note": "White reflector camera-right to soften shadows"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000CB",
+            "role": "rim",
+            "gear": "ledPanel",
+            "position": {
+              "x": 0.4,
+              "y": 0.5,
+              "z": -0.7
+            },
+            "intensity": 0.5,
+            "note": "Small LED behind the box, warm, low power"
+          }
+        ],
+        "subjects": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000CC",
+            "kind": "person",
+            "label": "Your hands",
+            "position": {
+              "x": 0,
+              "y": -0.1,
+              "z": 0.45
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000CD",
+            "kind": "prop",
+            "label": "Candle box",
+            "position": {
+              "x": 0,
+              "y": 0.05,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000CE",
+            "kind": "prop",
+            "label": "Plant",
+            "position": {
+              "x": -0.35,
+              "y": 0.15,
+              "z": -0.25
+            },
+            "removable": true
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000000CF",
+            "kind": "prop",
+            "label": "Mug",
+            "position": {
+              "x": 0.32,
+              "y": 0.05,
+              "z": -0.12
+            },
+            "removable": true
+          }
+        ],
+        "setupSteps": [
+          "Clear the table except the candle box, plant and mug",
+          "Put the box in the center of the table, label facing the camera",
+          "Phone at box height, about 30 cm in front of it"
+        ]
+      }
+    },
+    {
+      "id": "6F1E2D3C-0000-4000-8000-00000000012C",
+      "index": 3,
+      "start": 6.8,
+      "end": 10.4,
+      "summary": "The candle is lifted out and turned to the label",
+      "plan": {
+        "shotType": "medium",
+        "lensMM": 35,
+        "camera": {
+          "position": {
+            "x": 0.05,
+            "y": 0.22,
+            "z": 0.55
+          },
+          "tiltDeg": -12
+        },
+        "move": {
+          "type": "pan",
+          "distance": 0.1,
+          "duration": 3.6,
+          "end": {
+            "position": {
+              "x": -0.05,
+              "y": 0.22,
+              "z": 0.55
+            },
+            "tiltDeg": -12
+          }
+        },
+        "lights": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-00000000012D",
+            "role": "key",
+            "gear": "softbox",
+            "position": {
+              "x": -0.8,
+              "y": 0.6,
+              "z": 0.4
+            },
+            "intensity": 0.8,
+            "note": "Softbox at 45\u00b0 camera-left, about 80 cm from the box"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-00000000012E",
+            "role": "fill",
+            "gear": "reflector",
+            "position": {
+              "x": 0.7,
+              "y": 0.25,
+              "z": 0.4
+            },
+            "intensity": 0.4,
+            "note": "White reflector camera-right to soften shadows"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-00000000012F",
+            "role": "rim",
+            "gear": "ledPanel",
+            "position": {
+              "x": 0.4,
+              "y": 0.5,
+              "z": -0.7
+            },
+            "intensity": 0.5,
+            "note": "Small LED behind the box, warm, low power"
+          }
+        ],
+        "subjects": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000130",
+            "kind": "person",
+            "label": "Your hands",
+            "position": {
+              "x": 0,
+              "y": -0.1,
+              "z": 0.45
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000131",
+            "kind": "prop",
+            "label": "Candle box",
+            "position": {
+              "x": 0,
+              "y": 0.05,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000132",
+            "kind": "prop",
+            "label": "Plant",
+            "position": {
+              "x": -0.35,
+              "y": 0.15,
+              "z": -0.25
+            },
+            "removable": true
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000133",
+            "kind": "prop",
+            "label": "Mug",
+            "position": {
+              "x": 0.32,
+              "y": 0.05,
+              "z": -0.12
+            },
+            "removable": true
+          }
+        ],
+        "setupSteps": [
+          "Clear the table except the candle box, plant and mug",
+          "Put the box in the center of the table, label facing the camera",
+          "Phone about 55 cm away, slightly above the box"
+        ]
+      }
+    },
+    {
+      "id": "6F1E2D3C-0000-4000-8000-000000000190",
+      "index": 4,
+      "start": 10.4,
+      "end": 14.0,
+      "summary": "A match lights the wick",
+      "plan": {
+        "shotType": "close-up",
+        "lensMM": 50,
+        "camera": {
+          "position": {
+            "x": 0,
+            "y": 0.12,
+            "z": 0.25
+          },
+          "tiltDeg": -6
+        },
+        "move": {
+          "type": "staticShot",
+          "distance": 0,
+          "duration": 3.6,
+          "end": {
+            "position": {
+              "x": 0,
+              "y": 0.12,
+              "z": 0.25
+            },
+            "tiltDeg": -6
+          }
+        },
+        "lights": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000191",
+            "role": "key",
+            "gear": "softbox",
+            "position": {
+              "x": -0.8,
+              "y": 0.6,
+              "z": 0.4
+            },
+            "intensity": 0.8,
+            "note": "Softbox at 45\u00b0 camera-left, about 80 cm from the box"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000192",
+            "role": "fill",
+            "gear": "reflector",
+            "position": {
+              "x": 0.7,
+              "y": 0.25,
+              "z": 0.4
+            },
+            "intensity": 0.4,
+            "note": "White reflector camera-right to soften shadows"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000193",
+            "role": "rim",
+            "gear": "ledPanel",
+            "position": {
+              "x": 0.4,
+              "y": 0.5,
+              "z": -0.7
+            },
+            "intensity": 0.5,
+            "note": "Small LED behind the box, warm, low power"
+          }
+        ],
+        "subjects": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000194",
+            "kind": "person",
+            "label": "Your hands",
+            "position": {
+              "x": 0,
+              "y": -0.1,
+              "z": 0.45
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000195",
+            "kind": "prop",
+            "label": "Candle box",
+            "position": {
+              "x": 0,
+              "y": 0.05,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000196",
+            "kind": "prop",
+            "label": "Plant",
+            "position": {
+              "x": -0.35,
+              "y": 0.15,
+              "z": -0.25
+            },
+            "removable": true
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-000000000197",
+            "kind": "prop",
+            "label": "Mug",
+            "position": {
+              "x": 0.32,
+              "y": 0.05,
+              "z": -0.12
+            },
+            "removable": true
+          }
+        ],
+        "setupSteps": [
+          "Clear the table except the candle box, plant and mug",
+          "Put the box in the center of the table, label facing the camera",
+          "Dim the room lights so the flame reads",
+          "Phone 25 cm from the wick, level with it"
+        ]
+      }
+    },
+    {
+      "id": "6F1E2D3C-0000-4000-8000-0000000001F4",
+      "index": 5,
+      "start": 14.0,
+      "end": 18.0,
+      "summary": "The lit candle glows as the camera pulls back",
+      "plan": {
+        "shotType": "wide",
+        "lensMM": 26,
+        "camera": {
+          "position": {
+            "x": 0,
+            "y": 0.25,
+            "z": 0.45
+          },
+          "tiltDeg": -15
+        },
+        "move": {
+          "type": "pullOut",
+          "distance": 0.35,
+          "duration": 4.0,
+          "end": {
+            "position": {
+              "x": 0,
+              "y": 0.35,
+              "z": 0.8
+            },
+            "tiltDeg": -17
+          }
+        },
+        "lights": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001F5",
+            "role": "key",
+            "gear": "softbox",
+            "position": {
+              "x": -0.8,
+              "y": 0.6,
+              "z": 0.4
+            },
+            "intensity": 0.8,
+            "note": "Softbox at 45\u00b0 camera-left, about 80 cm from the box"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001F6",
+            "role": "fill",
+            "gear": "reflector",
+            "position": {
+              "x": 0.7,
+              "y": 0.25,
+              "z": 0.4
+            },
+            "intensity": 0.4,
+            "note": "White reflector camera-right to soften shadows"
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001F7",
+            "role": "rim",
+            "gear": "ledPanel",
+            "position": {
+              "x": 0.4,
+              "y": 0.5,
+              "z": -0.7
+            },
+            "intensity": 0.5,
+            "note": "Small LED behind the box, warm, low power"
+          }
+        ],
+        "subjects": [
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001F8",
+            "kind": "person",
+            "label": "Your hands",
+            "position": {
+              "x": 0,
+              "y": -0.1,
+              "z": 0.45
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001F9",
+            "kind": "prop",
+            "label": "Candle box",
+            "position": {
+              "x": 0,
+              "y": 0.05,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001FA",
+            "kind": "prop",
+            "label": "Plant",
+            "position": {
+              "x": -0.35,
+              "y": 0.15,
+              "z": -0.25
+            },
+            "removable": true
+          },
+          {
+            "id": "6F1E2D3C-0000-4000-8000-0000000001FB",
+            "kind": "prop",
+            "label": "Mug",
+            "position": {
+              "x": 0.32,
+              "y": 0.05,
+              "z": -0.12
+            },
+            "removable": true
+          }
+        ],
+        "setupSteps": [
+          "Clear the table except the candle box, plant and mug",
+          "Put the box in the center of the table, label facing the camera",
+          "Start close, pull the phone back slowly along the table edge"
+        ]
+      }
+    }
+  ]
+}
