@@ -33,6 +33,9 @@ enum DS {
         static let grabber = Color(hex: 0xD4D4D8)     // sheet grabber
         static let faint = Color(hex: 0xA1A1AA)       // inactive tab icons (Tab bar 51:286)
         static let barFill = Color(hex: 0xFFFFFF, opacity: 0.94) // tab bar background over a blur
+        static let inkFaded = Color(hex: 0x0E0E10, opacity: 0.28) // middle "mi" of the wordmark
+        static let paperMuted = Color(hex: 0xFFFFFF, opacity: 0.6) // subtitle on the Hero card
+        static let nightScrim = Color(hex: 0x141416, opacity: 0.96) // bottom of the Hero card scrim
     }
 
     /// Drop shadows, read from the Figma effect on each layer.
@@ -64,6 +67,10 @@ enum DS {
         static let segmentOff = Font.custom("Inter-Medium", size: 14, relativeTo: .subheadline) // unselected segment
         static let tile = Font.custom("Inter-Medium", size: 12, relativeTo: .caption)           // Gear tile label
         static let marker = Font.custom("Inter-Bold", size: 12, relativeTo: .caption)           // Checklist row number
+        static let cardTitle = Font.custom("Inter-SemiBold", size: 15, relativeTo: .subheadline) // "Candle unboxing" on Home and in the sheet, avatar initial
+        static let subtitle = Font.custom("Inter-Regular", size: 14, relativeTo: .subheadline)  // "Turn any video into a shot plan"
+        static let action = Font.custom("Inter-SemiBold", size: 14, relativeTo: .subheadline)   // "Paste"
+        static let micro = Font.custom("Inter-Medium", size: 11, relativeTo: .caption2)         // "From clipboard"
     }
 
     /// Letter spacing in points, used with `.tracking(_:)`.
@@ -81,6 +88,13 @@ enum DS {
         static let sPlus: CGFloat = 10    // sheet top padding
         static let sm: CGFloat = 12       // checklist row vertical padding
         static let row: CGFloat = 14      // checklist row gap, chip side padding
+        static let badgeX: CGFloat = 9    // project badge side padding
+        static let badgeY: CGFloat = 5    // project badge top / bottom padding
+        static let cardGap: CGFloat = 15  // gap between the two recent projects
+        static let home: CGFloat = 18     // gap between Home sections
+        static let card: CGFloat = 20     // text inset inside the Hero card
+        /// Sheet bottom padding from the screen edge, home indicator included.
+        static let sheetBottom: CGFloat = 42
         static let m: CGFloat = 16
         /// Screen side margin in every v4 frame (393 pt wide, content 345 pt).
         static let screen: CGFloat = 24
@@ -96,6 +110,10 @@ enum DS {
         static let panel: CGFloat = 24     // 3D plan card, score card
         static let hero: CGFloat = 28      // Hero card on Home
         static let sheet: CGFloat = 34     // bottom sheet top corners
+        static let progress: CGFloat = 2   // project progress bar
+        static let badge: CGFloat = 11     // "3/5" / "Edit ready" badge
+        static let suggestion: CGFloat = 14 // Clipboard suggestion, upload icon box
+        static let row: CGFloat = 18       // Upload a video row
     }
 
     enum Size {
@@ -127,5 +145,20 @@ enum DS {
         static let tileBorder: CGFloat = 2
         static let grabber = CGSize(width: 36, height: 5)
         static let hairline: CGFloat = 1
+        static let fieldBorder: CGFloat = 1.5      // Link field with a link in it
+        static let heroHeight: CGFloat = 236
+        static let heroCTA: CGFloat = 56
+        static let heroCTAIcon: CGFloat = 27
+        /// 3D scene illustration on the Hero card: size and offset from the card's top-left.
+        static let heroScene = CGRect(x: 123.92, y: -74, width: 239.085, height: 249.48)
+        static let recentThumbHeight: CGFloat = 168
+        static let progressHeight: CGFloat = 3
+        static let iconLink: CGFloat = 20          // link and chevron icons
+        static let iconUpload: CGFloat = 22
+        static let iconClear: CGFloat = 14
+        static let iconCheckSmall: CGFloat = 12
+        static let clearButton: CGFloat = 30
+        static let uploadIcon: CGFloat = 48
+        static let detectedThumb = CGSize(width: 48, height: 64)
     }
 }

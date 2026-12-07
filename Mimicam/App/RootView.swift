@@ -21,10 +21,8 @@ struct RootView: View {
                 }
         }
         .sheet(isPresented: $router.isMimicSheetPresented) {
+            // MimicSheet sets its own height, corners and grabber.
             MimicSheet()
-                .presentationDetents([.height(367)])
-                .presentationCornerRadius(DS.Radius.sheet)
-                .presentationDragIndicator(.visible)
         }
     }
 
