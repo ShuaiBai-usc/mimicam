@@ -38,6 +38,8 @@ enum DS {
         static let nightScrim = Color(hex: 0x141416, opacity: 0.96) // bottom of the Hero card scrim
         static let paperFaded = Color(hex: 0xFFFFFF, opacity: 0.38) // middle "mi" of the wordmark on Welcome
         static let signalGlow = Color(hex: 0xFF5A1F, opacity: 0.28) // Welcome glow center
+        static let scrim = Color(hex: 0x000000, opacity: 0.42)      // pills over photos: "Push in", "Shot 3 · 3.0s"
+        static let scrimSoft = Color(hex: 0x000000, opacity: 0.38)  // play button over the reference
     }
 
     /// Drop shadows, read from the Figma effect on each layer.
@@ -76,6 +78,10 @@ enum DS {
         static let wordmarkLarge = Font.custom("Sora-ExtraBold", size: 46, relativeTo: .largeTitle) // "mimicam" on Welcome
         static let onboardingTitle = Font.custom("Sora-Bold", size: 28, relativeTo: .title)     // "Find a shot you love"
         static let tagline = Font.custom("Inter-Regular", size: 17, relativeTo: .body)          // "See it. Mimic it."
+        static let projectTitle = Font.custom("Inter-SemiBold", size: 16, relativeTo: .body)   // "Candle unboxing" in My shots
+        static let meta = Font.custom("Inter-SemiBold", size: 12, relativeTo: .caption)        // "Shot 3 · 3.0s" on the reference
+        static let score = Font.custom("Inter-Bold", size: 14, relativeTo: .subheadline)       // take score "86"
+        static let searchField = Font.custom("Inter-Medium", size: 16, relativeTo: .body)      // search field text
     }
 
     /// Letter spacing in points, used with `.tracking(_:)`.
@@ -109,10 +115,21 @@ enum DS {
         static let welcomeTop: CGFloat = 208
         static let welcomeIconGap: CGFloat = 30
         static let taglineInset: CGFloat = 7
+        /// My shots: shot grid column gap (rows use `row`).
+        static let gridGap: CGFloat = 13
+        /// Score pill top / bottom padding on Shot detail.
+        static let scoreY: CGFloat = 7
+        /// Search field top / bottom padding.
+        static let fieldY: CGFloat = 11
         static let m: CGFloat = 16
         /// Screen side margin in every v4 frame (393 pt wide, content 345 pt).
         static let screen: CGFloat = 24
         static let l: CGFloat = 32
+    }
+
+    /// Shots not filmed yet in a project's filmstrip.
+    enum Opacity {
+        static let unfilmed: Double = 0.38
     }
 
     enum Radius {
@@ -129,6 +146,8 @@ enum DS {
         static let badge: CGFloat = 11     // "3/5" / "Edit ready" badge
         static let suggestion: CGFloat = 14 // Clipboard suggestion, upload icon box
         static let row: CGFloat = 18       // Upload a video row
+        static let pill: CGFloat = 14      // move pill on a shot tile, meta pill on the reference
+        static let reference: CGFloat = 26 // reference video on Shot detail
     }
 
     enum Size {
@@ -182,5 +201,9 @@ enum DS {
         /// Welcome glow: an ellipse 280.7 x 1065 centered at 61% of the screen height.
         static let welcomeGlow = CGSize(width: 280.7, height: 1065)
         static let welcomeGlowCenterY: CGFloat = 0.6
+        static let filmstripHeight: CGFloat = 80  // project row on My shots
+        static let shotTileHeight: CGFloat = 196  // shot grid tile
+        static let referenceHeight: CGFloat = 300 // Shot detail
+        static let iconField: CGFloat = 18        // search icon inside the search field
     }
 }
