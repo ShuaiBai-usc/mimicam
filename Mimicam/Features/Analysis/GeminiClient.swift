@@ -71,14 +71,14 @@ final class GeminiClient {
     private let baseURL = URL(string: "https://generativelanguage.googleapis.com")!
 
     /// How long to wait for Gemini to finish processing an uploaded video.
-    private let processingTimeout: TimeInterval = 120
+    private let processingTimeout: TimeInterval = 180
 
     init(apiKey: String = AppConfig.geminiAPIKey, model: String = GeminiClient.defaultModel) {
         self.apiKey = apiKey
         self.model = model
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 90     // one request
-        config.timeoutIntervalForResource = 240   // upload or generation end to end
+        config.timeoutIntervalForRequest = 180    // one request (video generation can take a while)
+        config.timeoutIntervalForResource = 300   // upload or generation end to end
         self.session = URLSession(configuration: config)
     }
 
@@ -179,6 +179,9 @@ final class GeminiClient {
             "responseMimeType": "application/json",
             "responseSchema": schema,
             "temperature": 0.2,
+            // Low thinking keeps a 30-second video well under a minute (PRD:
+            // analysis under 60 s). Raise to "medium" if plans get worse.
+            "thinkingConfig": ["thinkingLevel": "low"],
         ]
         let body: [String: Any] = ["contents": [content], "generationConfig": generationConfig]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
