@@ -63,7 +63,7 @@ struct GeminiFile: Decodable {
 final class GeminiClient {
     /// Model used for video analysis. Recorded in Docs/prompts/analyze.md.
     /// Change it here if Google retires it.
-    static let defaultModel = "gemini-3.8-flash"
+    static let defaultModel = "gemini-4-hydrogen"
 
     private let apiKey: String
     private let model: String

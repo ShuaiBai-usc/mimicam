@@ -5,7 +5,7 @@ Owner: P2. The app sends the copy in `Mimicam/Features/Analysis/AnalysisPrompt.s
 | | |
 |---|---|
 | Prompt version | `analyze-v1` |
-| Model | `gemini-3.8-flash` (`GeminiClient.defaultModel`) |
+| Model | `gemini-4-hydrogen` (`GeminiClient.defaultModel`) |
 | Call | Files API resumable upload → wait for `ACTIVE` → `generateContent` with `responseMimeType: application/json` and `responseSchema` |
 | Temperature | 0.2 |
 
