@@ -222,5 +222,13 @@ enum DS {
         static let rowIcon: CGFloat = 40          // icon box on a Profile row
         static let gearIcon: CGFloat = 26         // gear icon in a gear tile
         static let gearSheetHeight: CGFloat = 514 // My gear sheet, home indicator included
+        // Plan (53:302, 53:722) and Gear check (53:120)
+        static let planCardHeight: CGFloat = 220  // 3D plan card, 345 x 220
+        static let planReference = CGSize(width: 52, height: 92) // reference frame in the card's bottom-right corner
+        static let shotSwitcherHeight: CGFloat = 52 // shot switcher thumbnails, 62 x 52
+        static let playButton: CGFloat = 52       // play / pause on the Move tab
+        static let scrubberKnob: CGFloat = 18     // scrubber knob on the Move tab
+        static let removeSheetHeight: CGFloat = 200 // Keep / Remove sheet
+        static let gearCheckSheetHeight: CGFloat = 647 // Gear check sheet, home indicator included
     }
 }
