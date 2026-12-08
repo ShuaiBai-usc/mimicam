@@ -4,7 +4,7 @@ You are a coding agent working on one task card. Follow these phases in order, e
 
 ## Stop and ask your human when
 
-Stop, say what you found, and wait for an answer. Do not work around it.
+Do not work around any of these. In Phase 1, finish the remaining Phase 1 checks first, then put every question in the one message of step 7, so your human answers once. Later, stop as soon as you hit one, say what you found, and wait.
 
 - `main` does not build before you have changed anything.
 - Your task needs a file outside your card's "Files you may touch". Name the file and its owner (table in `AGENTS.md`).
@@ -30,16 +30,18 @@ Stop, say what you found, and wait for an answer. Do not work around it.
 
 3. **Check that `main` builds, and save its warnings as your baseline.**
 
+   First make sure the machine can build: work through `Docs/local-setup.md` steps 1–3 (Xcode, a simulator, `$SIM`, secrets file). Then:
+
    ```bash
    mkdir -p build
    xcodebuild -project Mimicam.xcodeproj -scheme Mimicam \
-     -destination 'platform=iOS Simulator,name=iPhone 16' \
+     -destination "platform=iOS Simulator,id=$SIM" \
      -derivedDataPath build/dd build > build/baseline.log 2>&1
    tail -n 3 build/baseline.log
    grep -E "\.swift:[0-9]+:[0-9]+: (warning|error):" build/baseline.log | sort -u > build/baseline-warnings.txt
    ```
 
-   No iPhone 16 simulator: use the closest iPhone in `xcrun simctl list devices available` and use the same one for the whole session. If the log does not end in `** BUILD SUCCEEDED **`, stop and ask.
+   If the log does not end in `** BUILD SUCCEEDED **`, check the table in `Docs/local-setup.md` step 8 for machine problems; if it is not one of those, stop and ask.
 
 4. **Check your inputs exist.** For every type, service and screen your card's "Inputs and outputs" mentions, find it on `main` (`grep -rn "<Name>" Mimicam`). Missing: stop and ask. If it exists only as a Mock, build against the Mock and say so in the PR.
 
@@ -47,14 +49,15 @@ Stop, say what you found, and wait for an answer. Do not work around it.
 
 6. **List the files you will create or edit.** Check each one against "Files you may touch". Anything outside: stop and ask.
 
-7. **Tell your human your plan and wait for an OK:** the screens you will build, the files from step 6, what you will verify in the simulator, what needs a device, and anything you already know you cannot do.
+7. **Tell your human your plan and wait for an OK**, in one message: the screens you will build, the files from step 6, what you will verify in the simulator, what needs a device, and every stop-and-ask question you collected in steps 1–6, each with the options you see and the one you recommend. Do not write code until they answer.
 
 ## Phase 2 · While you code
 
 - Build after each change that compiles on its own. Do not stack up changes on a broken build.
 - Stay inside the files from Phase 1 step 6. If you find you need another file, stop and ask.
 - Never redefine or extend a contract type. Never hand-edit `project.pbxproj`.
-- Do not fake progress: no hardcoded values posing as real results, no buttons that do nothing without a `// TODO(<TASK-ID>):` and a line in the PR.
+- Do not fake progress: no hardcoded values posing as real results in the app's own code paths, no buttons that do nothing without a `// TODO(<TASK-ID>):` and a line in the PR.
+- When an upstream task is not merged yet, build against its Mock. To verify, you may seed test data through the Mock or a `#Preview`; say so under "Mocked or not verified" and keep the acceptance check `[ ]` until it passes with the real upstream work.
 - Commit in small steps, each message starting with the task ID.
 
 ## Phase 3 · Verify
@@ -73,7 +76,7 @@ Stop, say what you found, and wait for an answer. Do not work around it.
 
    ```bash
    xcodebuild -project Mimicam.xcodeproj -scheme Mimicam \
-     -destination 'platform=iOS Simulator,name=iPhone 16' \
+     -destination "platform=iOS Simulator,id=$SIM" \
      -derivedDataPath build/dd build > build/pr-build.log 2>&1
    tail -n 3 build/pr-build.log
    grep -E "\.swift:[0-9]+:[0-9]+: (warning|error):" build/pr-build.log | sort -u > build/pr-warnings.txt
@@ -82,28 +85,20 @@ Stop, say what you found, and wait for an answer. Do not work around it.
 
    The build succeeds and `comm` prints nothing (no new warnings). New warnings in your files: fix them. Tool lines without `.swift` (for example `appintentsmetadataprocessor`) are not yours.
 
-4. **Run the app and reach your screens from Home**, the way the demo path does.
-
-   ```bash
-   xcrun simctl boot "iPhone 16" 2>/dev/null
-   xcrun simctl install booted build/dd/Build/Products/Debug-iphonesimulator/Mimicam.app
-   xcrun simctl launch booted edu.usc.idsn579.mimicam
-   ```
-
-   If you cannot tap the simulator yourself, ask your human to tap through and tell you when each screen is up. A screen that only works in `#Preview` is not done. Check the screen before and after yours still work. If your task changed a Live service, also check the demo path with DemoMode on.
+4. **Run the app and reach your screens from Home**, the way the demo path does. Commands, tapping and the current demo path: `Docs/local-setup.md` steps 5–6. If you cannot tap the simulator yourself, ask your human to tap through and tell you when each screen is up. A screen that only works in `#Preview` is not done. Check the screen before and after yours still work. If your task changed a Live service, also check the demo path with DemoMode on.
 
 5. **Screenshots** of each screen, next to its Figma frame:
 
    ```bash
    mkdir -p Docs/evidence/<TASK-ID>
-   xcrun simctl io booted screenshot Docs/evidence/<TASK-ID>/<node-id>.png
+   xcrun simctl io "$SIM" screenshot Docs/evidence/<TASK-ID>/<node-id>.png
    sips -Z 1000 Docs/evidence/<TASK-ID>/<node-id>.png
    ```
 
-   Compare each with `Docs/frames/<node-id>.png`. Every difference goes under "Deviations from Figma". Commit the screenshots.
+   Compare each with `Docs/frames/<node-id>.png`. If your simulator is not 393 × 852 pt, compare layout, text and components, not pixel positions, and name the simulator in the PR. Every difference goes under "Deviations from Figma". Commit the screenshots.
 
 6. **Acceptance checks.** For every check on your card: `[x]` with how you checked it (simulator, preview, or device model and iOS version), or `[ ]` with why not.
-   - Camera, AR, scan, recording, location and Photos checks count only on a real iPhone.
+   - Camera, AR, scan, recording, location and Photos checks count only on a real iPhone (`Docs/local-setup.md` step 7).
    - Gemini: at least one live call with DemoMode off; record the shot count and one summary it returned. Never write the key anywhere.
    - Never mark a check you did not run. "Not verified" is acceptable; a wrong "verified" is not.
 

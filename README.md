@@ -44,6 +44,8 @@ open Mimicam.xcodeproj
 1. In Xcode, select the **Mimicam** target, open **Signing & Capabilities** and choose your team. If the bundle id is taken, set `MIMICAM_BUNDLE_ID` in your `Secrets.xcconfig`.
 2. Pick the **iPhone 16** simulator (same size as the Figma frames) or your iPhone, then Run.
 
+Step-by-step setup, simulator and iPhone runs, and fixes for common failures: [`Docs/local-setup.md`](Docs/local-setup.md).
+
 Build from the command line:
 
 ```bash
@@ -65,6 +67,7 @@ mimicam/
 ├── Docs/
 │   ├── contract.md           Data contract notes (types live in Shared/Models)
 │   ├── agent-workflow.md     What every agent does each session, before and after coding
+│   ├── local-setup.md        Install, build, run in the simulator and on an iPhone
 │   ├── review.md             How P5's agent reviews and merges a PR
 │   ├── evidence/             Screenshots from each PR, per task ID
 │   ├── design-map.md         Figma frames and components → SwiftUI

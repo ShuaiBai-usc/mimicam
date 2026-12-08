@@ -6,6 +6,8 @@ Rules for every coding agent (Claude Code, Codex, Cursor, Copilot or any other) 
 
 Before you write any code, open `Docs/agent-workflow.md` and work through it phase by phase: start from the latest `main`, check that `main` builds, check your inputs exist, list the files you will touch, and tell your human your plan. Then code, verify in the running app, and open the PR with the results. Its "Stop and ask your human" list overrides anything that would let you work around a problem.
 
+How to set up the machine, build, run in the simulator and on an iPhone, and fix common failures: `Docs/local-setup.md`.
+
 If you are reviewing or merging a PR for P5, follow `Docs/review.md` instead.
 
 ## What we are building
