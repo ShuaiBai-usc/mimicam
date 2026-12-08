@@ -32,8 +32,10 @@ enum ShotStatus: Equatable {
     case filmed(takes: Int)
 
     static func of(_ shot: Shot, in project: Project) -> ShotStatus {
-        let takes = LibraryFormat.takes(in: project, for: shot).count
-        if takes > 0 { return .filmed(takes: takes) }
+        // Filmed means a kept take, as on Home, My shots and Project progress (LibraryFormat.isFilmed).
+        if LibraryFormat.isFilmed(shot, in: project) {
+            return .filmed(takes: LibraryFormat.takes(in: project, for: shot).count)
+        }
         return PlanProgress.isPlanReady(shot.id) ? .planReady : .notPlanned
     }
 }
