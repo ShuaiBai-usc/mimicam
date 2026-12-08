@@ -6,10 +6,21 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppRouter.self) private var router
+    /// First launch shows onboarding (P1-05); Skip or the last button sets this.
+    @AppStorage(OnboardingView.doneKey) private var hasOnboarded = false
 
     var body: some View {
+        if hasOnboarded {
+            main
+        } else {
+            OnboardingView()
+                .transition(.opacity)
+        }
+    }
+
+    private var main: some View {
         @Bindable var router = router
-        NavigationStack(path: $router.path) {
+        return NavigationStack(path: $router.path) {
             tabContent
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     MimicTabBar(selection: $router.tab) {
@@ -21,9 +32,8 @@ struct RootView: View {
                 }
         }
         .sheet(isPresented: $router.isMimicSheetPresented) {
+            // MimicSheet sets its own height, corners and grabber.
             MimicSheet()
-                .presentationDetents([.height(367)])
-                .presentationDragIndicator(.visible)
         }
     }
 
@@ -40,9 +50,9 @@ struct RootView: View {
     @ViewBuilder
     private func destination(for route: Route) -> some View {
         switch route {
-        case .reading: ReadingView()
-        case .shotList: ShotListView()
-        case .analyzing: AnalyzingView()
+        case .reading(let videoURL): ReadingView(videoURL: videoURL)
+        case .shotList(let projectID): ShotListView(projectID: projectID)
+        case .analyzing(let projectID, let shotID): AnalyzingView(projectID: projectID, shotID: shotID)
         case .scan: ScanView()
         case .gearCheck: GearCheckView()
         case .plan: PlanView()
@@ -54,45 +64,72 @@ struct RootView: View {
 }
 
 /// Five slots: Home, Discover, +, My shots, Profile. The center + is an action, not a tab.
+/// Figma Tab bar (51:286) as used in v4: icons only, Ink icon and dot for the selected tab,
+/// Faint icons for the others, and a 56 pt Signal circle that rises 6 pt above the bar.
+/// The tab names are not shown on screen; they are the VoiceOver labels.
 struct MimicTabBar: View {
     @Binding var selection: AppTab
     var onPlus: () -> Void
 
     var body: some View {
-        HStack {
-            item(.home, title: "Home", symbol: "house")
-            item(.discover, title: "Discover", symbol: "safari")
-            Button(action: onPlus) {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(DS.Palette.paper)
-                    .frame(width: 56, height: 40)
-                    .background(DS.Palette.ink, in: Capsule())
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("Mimic a shot")
-            item(.myShots, title: "My shots", symbol: "folder")
-            item(.profile, title: "Profile", symbol: "person")
+        HStack(alignment: .top, spacing: 0) {
+            item(.home, label: "Home", icon: "icon-home")
+            item(.discover, label: "Discover", icon: "icon-compass")
+            shootButton
+            item(.myShots, label: "My shots", icon: "icon-folder")
+            item(.profile, label: "Profile", icon: "icon-user")
         }
-        .padding(.top, DS.Spacing.s)
-        .padding(.horizontal, DS.Spacing.s)
-        .background(DS.Palette.paper)
-        .overlay(alignment: .top) {
-            Rectangle().fill(DS.Palette.line).frame(height: 1)
+        .frame(height: DS.Size.tabBarContent, alignment: .top)
+        .background(alignment: .top) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(DS.Palette.barFill)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(DS.Palette.line).frame(height: DS.Size.hairline)
+                }
+                .ignoresSafeArea(edges: .bottom)
         }
     }
 
-    private func item(_ tab: AppTab, title: String, symbol: String) -> some View {
-        Button {
+    private var shootButton: some View {
+        Button(action: onPlus) {
+            Image("icon-plus")
+                .renderingMode(.template)
+                .resizable()
+                .frame(width: DS.Size.icon, height: DS.Size.icon)
+                .foregroundStyle(DS.Palette.paper)
+                .frame(width: DS.Size.shootButton, height: DS.Size.shootButton)
+                .background(DS.Palette.signal, in: Circle())
+                .shadow(color: DS.Shadow.shoot.color, radius: DS.Shadow.shoot.radius, y: DS.Shadow.shoot.y)
+        }
+        .buttonStyle(.plain)
+        .offset(y: -DS.Size.shootRise)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Mimic a shot")
+    }
+
+    private func item(_ tab: AppTab, label: String, icon: String) -> some View {
+        let selected = selection == tab
+        return Button {
             selection = tab
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 20))
-                Text(title).font(DS.Typography.caption)
+            VStack(spacing: DS.Size.activeDotGap) {
+                Image(icon)
+                    .renderingMode(.template)
+                    .resizable()
+                    .frame(width: DS.Size.icon, height: DS.Size.icon)
+                Circle()
+                    .frame(width: DS.Size.activeDot, height: DS.Size.activeDot)
+                    .opacity(selected ? 1 : 0)
             }
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(selection == tab ? DS.Palette.ink : DS.Palette.mute)
+            .foregroundStyle(selected ? DS.Palette.ink : DS.Palette.faint)
+            .padding(.top, DS.Size.tabIconTop)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

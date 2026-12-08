@@ -29,7 +29,13 @@ struct Services {
     /// e.g. `s.analysis = GeminiAnalysisService()`. In DemoMode, P2-06 makes the
     /// Live analysis return the cached response instead of calling the network.
     static func forLaunch() -> Services {
-        let s = Services.mock
+        var s = Services.mock
+        // P2-01: live Gemini analysis outside DemoMode. P2-06 adds the DemoMode cache.
+        if !AppConfig.isDemoMode {
+            s.analysis = GeminiAnalysisService()
+        }
+        // P2-05: Gemini outside DemoMode, the rule-based fallback alone inside it.
+        s.planAdapter = GeminiPlanAdapter()
         return s
     }
 }
