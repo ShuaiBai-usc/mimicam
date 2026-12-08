@@ -36,6 +36,8 @@ struct Services {
         }
         // P2-05: Gemini outside DemoMode, the rule-based fallback alone inside it.
         s.planAdapter = GeminiPlanAdapter()
+        // P5-03: projects are saved on the device, in DemoMode too.
+        s.store = LiveProjectStore.shared
         return s
     }
 }
