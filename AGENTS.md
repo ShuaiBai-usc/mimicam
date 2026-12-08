@@ -2,6 +2,14 @@
 
 Rules for every coding agent (Claude Code, Codex, Cursor, Copilot or any other) working in this repo. Read this file in full before you touch anything, then read your task card in `Docs/tasks/`.
 
+## Every session: follow `Docs/agent-workflow.md`
+
+Before you write any code, open `Docs/agent-workflow.md` and work through it phase by phase: start from the latest `main`, check that `main` builds, check your inputs exist, list the files you will touch, and tell your human your plan. Then code, verify in the running app, and open the PR with the results. Its "Stop and ask your human" list overrides anything that would let you work around a problem.
+
+How to set up the machine, build, run in the simulator and on an iPhone, and fix common failures: `Docs/local-setup.md`. A session that only builds, runs or demos the app, with no task card, follows `Docs/local-setup.md` alone.
+
+If you are reviewing or merging a PR for P5, follow `Docs/review.md` instead.
+
 ## What we are building
 
 mimicam is a native iPhone app: paste or upload a reference video, get it split into shots with a 3D shooting plan for each, scan your own room, check your gear, follow an AR guide to record each shot, then get an automatic edit that follows the original cuts. Tagline: "See it. Mimic it."
@@ -56,7 +64,7 @@ The Figma prototype is not inspiration. Build what it shows.
 9. Every difference from Figma goes in the PR under "Deviations from Figma". An undisclosed difference is a bug.
 10. The v4 page is frozen at Monday 11:00. Design changes after that go through P1, who updates Figma, `Docs/frames/` and the group chat together.
 
-Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the same size.
+Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the same size. Without one, use the simulator `Docs/local-setup.md` step 2 picks and compare layout, text and components rather than pixel positions.
 
 ## Code rules
 
@@ -74,16 +82,21 @@ Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the 
 1. One task per agent session. Start a fresh session for the next task so context stays clean.
 2. Branch from `main`: `p<person>/<task-id>-<short-name>`, for example `p3/P3-02-view-presets`.
 3. Small commits with clear messages that start with the task ID: `P3-02: animate camera between view presets`.
-4. Open a PR into `main` using the template. P5 merges at the checkpoints: Mon 21:00, Tue 13:00, Tue 21:00, Wed 13:00. Code freeze Wed 18:00.
-5. Contract changes after Monday 11:00: post in the group chat, P5 updates the models and mocks, everyone pulls.
+4. Before you open a PR, finish Phase 3 of `Docs/agent-workflow.md` and put the results in the PR. This is not optional: P5 sends back a PR without them before reading its code.
+5. Open a PR into `main` using the template. P5 reviews against `Docs/review.md` and merges at the checkpoints: Mon 21:00, Tue 13:00, Tue 21:00, Wed 13:00. Code freeze Wed 18:00.
+6. Contract changes after Monday 11:00: post in the group chat, P5 updates the models and mocks, everyone pulls.
 
 ## Done means
 
-- The app builds for the simulator with no new warnings in your files:
-  `xcodebuild -project Mimicam.xcodeproj -scheme Mimicam -destination 'platform=iOS Simulator,name=iPhone 16' build`
-- Your previews render.
-- Every acceptance check on your task card passes. Camera, AR, scan and recording checks run on a real iPhone; the simulator cannot run them.
+All of these, checked by you, not assumed. `Docs/agent-workflow.md` has the commands.
+
+- Rebased on the latest `main`; the PR contains only your task's commits.
+- The app builds for the simulator with no warnings beyond the baseline you saved from `main`.
+- Your screens are reachable in the running app from Home, not only in `#Preview`, and the screens next to them still work.
+- Every acceptance check on your task card passes, and the PR says how each was checked. Camera, AR, scan, recording, location and Photos checks count only on a real iPhone; the simulator cannot run them.
 - The PR has a screenshot of each screen next to its Figma frame.
+
+Never write that something works if you did not run it. "Not verified" is an acceptable answer; a wrong "verified" is not.
 
 ## Report at the end of every session
 
