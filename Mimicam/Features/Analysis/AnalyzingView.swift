@@ -145,7 +145,8 @@ struct AnalyzingView: View {
     // MARK: Panel
 
     private func panel(_ shot: Shot) -> some View {
-        PlanSceneIllustration(plan: shot.plan, revealed: done, scanPhase: scanPhase)
+        PlanSceneIllustration(plan: shot.plan, revealed: done, scanPhase: scanPhase,
+                              hasTable: SceneSurface.hasTable(shot.id))
             .frame(height: Layout.panelHeight)
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
             .overlay(alignment: .topLeading) { badge.padding(DS.Spacing.m) }

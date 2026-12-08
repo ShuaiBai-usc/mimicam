@@ -15,6 +15,8 @@ struct PlanSceneIllustration: View, Animatable {
     let revealed: Int
     /// 0 to 1 while a step is running, for the scan line on step 1 and 2.
     var scanPhase: Double
+    /// False for scenes without a table (a car seat, a bed): no table box is drawn.
+    var hasTable = true
 
     var animatableData: Double {
         get { scanPhase }
@@ -27,7 +29,7 @@ struct PlanSceneIllustration: View, Animatable {
             drawRoom(&context, projector)
             if revealed == 0 || revealed == 1 { drawScanDots(&context, size: size) }
             if revealed >= 1 { drawSubjects(&context, projector, dashed: revealed == 1) }
-            if revealed >= 1 { drawTable(&context, projector) }
+            if revealed >= 1 && hasTable { drawTable(&context, projector) }
             if revealed >= 2 { drawLights(&context, projector) }
             if revealed >= 3 { drawCamera(&context, projector) }
             if revealed <= 1 { drawScanLine(&context, size: size) }
