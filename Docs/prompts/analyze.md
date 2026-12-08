@@ -76,5 +76,5 @@ Run each video three times with the **Live Gemini check** preview (`GeminiCheckV
 | Video | Length | Runs decoded | Shots found | Plan plausible? (camera height, lens, lights around the table) | Notes |
 |---|---|---|---|---|---|
 | `demo_candle.mp4` | 18 s | _/3 | | | |
-| Test 2 | | _/3 | | | |
+| Test 2 · "Chanel car unboxing" (in a car, not a table) | 40 s | 3/3 (54 s, 65 s, 139 s) | 6, 6, 7 | Run 1: 24 mm, phone 25 cm up and 1 m back, tilt -5°; key = left car window, fill = reflector right. Plausible. | Shot count varies by one between runs. Run 3 was slow (139 s). Tested Dec 7 on the iOS 27.2 simulator, `analyze-v1`, thinking low. |
 | Test 3 | | _/3 | | | |
