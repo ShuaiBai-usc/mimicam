@@ -13,9 +13,7 @@ struct EditView: View {
 
     var body: some View {
         if isEditing {
-            // TODO(P5-05): Auto edit (54:671) replaces this placeholder.
-            PlaceholderScreen(title: "Build my version", task: "P5-05", figmaFrame: "Auto edit (54:671)")
-                .toolbar(.visible, for: .navigationBar)
+            AutoEditView(projectID: projectID) { isEditing = false }
         } else {
             ProjectProgressView(projectID: projectID) { isEditing = true }
         }

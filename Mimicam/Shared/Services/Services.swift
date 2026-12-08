@@ -40,6 +40,8 @@ struct Services {
         s.store = LiveProjectStore.shared
         // P5-04: takes scored against the reference with Vision.
         s.scoring = LiveScoringService()
+        // P5-05 / P5-06: the edit is built on the device and saved to Photos.
+        s.edit = LiveEditService()
         return s
     }
 }
