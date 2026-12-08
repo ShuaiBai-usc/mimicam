@@ -16,6 +16,7 @@ struct GeminiCheckView: View {
     @State private var log: [String] = []
     @State private var lastJSON = ""
     @State private var isRunning = false
+    @State private var adaptLog: [String] = []
 
     var body: some View {
         NavigationStack {
@@ -34,6 +35,13 @@ struct GeminiCheckView: View {
                     }
                     .disabled(videoURL == nil || isRunning)
                     ForEach(log.indices, id: \.self) { Text(log[$0]).font(.footnote.monospaced()) }
+                }
+                Section("Plan adaptation (P2-05)") {
+                    Button(isRunning ? "Running…" : "Adapt shot 1: apartment room, tripod + desk lamp") {
+                        Task { await runAdaptation() }
+                    }
+                    .disabled(isRunning)
+                    ForEach(adaptLog.indices, id: \.self) { Text(adaptLog[$0]).font(.footnote.monospaced()) }
                 }
                 if !lastJSON.isEmpty {
                     Section("Last result (contract JSON)") {
@@ -56,6 +64,30 @@ struct GeminiCheckView: View {
             }
         } catch {
             log.append("Could not load video: \(error.localizedDescription)")
+        }
+    }
+
+    /// The candle mock's shot 1 uses a softbox key; the mock room has a window and the
+    /// gear here has no softbox, so the window should become the key (P2-05 acceptance).
+    private func runAdaptation() async {
+        isRunning = true
+        defer { isRunning = false }
+        adaptLog = []
+        let plan = MockData.analysis.shots[0].plan
+        let room = MockData.room
+        let started = Date()
+        do {
+            let adapted = try await services.planAdapter.adapt(plan: plan, room: room, gear: [.tripod, .lamp])
+            let bounds = PlanAdapterRules.RoomBounds(room)
+            let lightsInside = adapted.lights.allSatisfy { $0.gear == .window || bounds.contains($0.position, margin: 0.1) }
+            let inside = lightsInside && bounds.contains(adapted.camera.position, margin: 0.1)
+            adaptLog.append(String(format: "✓ %.0fs · inside room: %@", Date().timeIntervalSince(started), inside ? "yes" : "NO"))
+            for light in adapted.lights {
+                adaptLog.append("\(light.role.rawValue) → \(light.gear.rawValue): \(light.note)")
+            }
+            adaptLog.append(contentsOf: adapted.setupSteps.map { "step: \($0)" })
+        } catch {
+            adaptLog.append("✗ \(error.localizedDescription)")
         }
     }
 
@@ -102,6 +134,7 @@ struct GeminiCheckMovie: Transferable {
 #Preview("Live Gemini check") {
     var services = Services.mock
     services.analysis = GeminiAnalysisService()
+    services.planAdapter = GeminiPlanAdapter(useNetwork: true)
     return GeminiCheckView()
         .environment(\.services, services)
 }

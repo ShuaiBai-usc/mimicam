@@ -34,6 +34,8 @@ struct Services {
         if !AppConfig.isDemoMode {
             s.analysis = GeminiAnalysisService()
         }
+        // P2-05: Gemini outside DemoMode, the rule-based fallback alone inside it.
+        s.planAdapter = GeminiPlanAdapter()
         return s
     }
 }
