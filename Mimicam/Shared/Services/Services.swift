@@ -38,6 +38,8 @@ struct Services {
         s.planAdapter = GeminiPlanAdapter()
         // P5-03: projects are saved on the device, in DemoMode too.
         s.store = LiveProjectStore.shared
+        // P5-04: takes scored against the reference with Vision.
+        s.scoring = LiveScoringService()
         return s
     }
 }
