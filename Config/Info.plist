@@ -4,5 +4,7 @@
 <dict>
 	<key>GeminiAPIKey</key>
 	<string>$(GEMINI_API_KEY)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>mimicam uses your location only to work out where the sun is when you shoot outdoors.</string>
 </dict>
 </plist>
