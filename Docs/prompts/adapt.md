@@ -29,5 +29,5 @@ Run "Adapt shot 1: apartment room, tripod + desk lamp" in the Gemini check (cand
 
 | Run | Path | Key light | Inside room | Notes |
 |---|---|---|---|---|
-| Rules only (DemoMode) | | | | |
-| Gemini | | | | |
+| Gemini, Dec 7 (iOS 27.2 simulator) | Gemini + rules, 5 s | softbox → **window**, note "No softbox today: the window works as your key light. Keep it on your left, about 120 cm from the subject." | yes | Fill and rim both became the desk lamp: fixed after this run, each owned light is now used once (rim is then marked skippable). |
+| Rules only (DemoMode) | rules | | | to run |

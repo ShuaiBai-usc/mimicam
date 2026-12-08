@@ -103,6 +103,8 @@ enum PlanAdapterRules {
         let window = room?.windows.first
         let hasWindow = window != nil || gear.contains(.window)
         var windowUsed = result.lights.contains { $0.gear == .window && gear.contains(.window) }
+        // My gear has no counts, so each owned light is used once: one desk lamp can't be fill and rim.
+        var used: Set<GearKind> = []
 
         // Key first, then fill, so the window goes to the most important light.
         let order = result.lights.indices.sorted { rank(result.lights[$0].role) < rank(result.lights[$1].role) }
@@ -110,13 +112,14 @@ enum PlanAdapterRules {
             let light = result.lights[index]
             if light.gear == .window {
                 if hasWindow, !windowUsed || gear.contains(.window) { windowUsed = true; continue }
-            } else if gear.contains(light.gear) {
+            } else if gear.contains(light.gear), !used.contains(light.gear) {
+                used.insert(light.gear)
                 continue
             }
 
             let options = preferences(for: light.role).filter { $0 != light.gear }
             let pick = options.first { option in
-                option == .window ? (hasWindow && !windowUsed) : gear.contains(option)
+                option == .window ? (hasWindow && !windowUsed) : (gear.contains(option) && !used.contains(option))
             }
             guard let pick else {
                 result.lights[index].note = "You don't have a \(name(light.gear)) today. Skip this light, the shot still works without it."
@@ -124,6 +127,7 @@ enum PlanAdapterRules {
             }
 
             result.lights[index].gear = pick
+            used.insert(pick)
             if pick == .window {
                 windowUsed = true
                 if let window {
