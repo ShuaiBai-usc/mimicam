@@ -6,7 +6,7 @@ Rules for every coding agent (Claude Code, Codex, Cursor, Copilot or any other) 
 
 Before you write any code, open `Docs/agent-workflow.md` and work through it phase by phase: start from the latest `main`, check that `main` builds, check your inputs exist, list the files you will touch, and tell your human your plan. Then code, verify in the running app, and open the PR with the results. Its "Stop and ask your human" list overrides anything that would let you work around a problem.
 
-How to set up the machine, build, run in the simulator and on an iPhone, and fix common failures: `Docs/local-setup.md`.
+How to set up the machine, build, run in the simulator and on an iPhone, and fix common failures: `Docs/local-setup.md`. A session that only builds, runs or demos the app, with no task card, follows `Docs/local-setup.md` alone.
 
 If you are reviewing or merging a PR for P5, follow `Docs/review.md` instead.
 
@@ -64,7 +64,7 @@ The Figma prototype is not inspiration. Build what it shows.
 9. Every difference from Figma goes in the PR under "Deviations from Figma". An undisclosed difference is a bug.
 10. The v4 page is frozen at Monday 11:00. Design changes after that go through P1, who updates Figma, `Docs/frames/` and the group chat together.
 
-Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the same size.
+Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the same size. Without one, use the simulator `Docs/local-setup.md` step 2 picks and compare layout, text and components rather than pixel positions.
 
 ## Code rules
 

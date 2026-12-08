@@ -65,15 +65,19 @@ xcrun simctl list devices | grep "$SIM"
 
 Name this simulator (model and iOS version) in your PR.
 
+If it is already booted, reusing it is fine. If your human says another project or agent is using it, make your own and use that instead: `SIM=$(xcrun simctl create "mimicam" "iPhone 17")` (any device type from `xcrun simctl list devicetypes`).
+
 ## 3. Repo and secrets
 
 From the repo root:
 
 ```bash
 test -f Config/Secrets.xcconfig || cp Config/Secrets.example.xcconfig Config/Secrets.xcconfig
+sed -i '' 's/^GEMINI_API_KEY = paste-your-key-here$/GEMINI_API_KEY =/' Config/Secrets.xcconfig
 git check-ignore -q Config/Secrets.xcconfig && echo "ignored, safe"
 ```
 
+- The `sed` line empties the example's placeholder key. Left in, the app would send `paste-your-key-here` to Gemini as if it were a real key when DemoMode is off.
 - The build works without a Gemini key. DemoMode (on by default in Debug) does not need one.
 - For a live Gemini check, ask your human for their key and have them paste it into `Config/Secrets.xcconfig` as `GEMINI_API_KEY = ...` themselves. Never print it, log it, commit it or paste it into a PR.
 - `git check-ignore` must print "ignored, safe". If not, stop and ask.
@@ -103,7 +107,11 @@ xcrun simctl install "$SIM" build/dd/Build/Products/Debug-iphonesimulator/Mimica
 xcrun simctl launch "$SIM" edu.usc.idsn579.mimicam
 ```
 
-To show the simulator window to your human: `open -a Simulator`. In Xcode 27 the app is called Device Hub: `open /Applications/Xcode.app/Contents/Applications/DeviceHub.app`.
+To show the simulator window to your human (Xcode 27 renamed Simulator to Device Hub):
+
+```bash
+open -a Simulator 2>/dev/null || open /Applications/Xcode.app/Contents/Applications/DeviceHub.app
+```
 
 Useful variants:
 
@@ -128,15 +136,15 @@ If `axe --help` does not list `describe-ui` and `tap`, another program called `a
 
 ### The demo path in the simulator
 
-What is on `main` today, from a fresh install with DemoMode on. Screens that are still placeholders show the task ID and the Figma frame name.
+Start from a fresh install (step 5, "Fresh start") with DemoMode on, or onboarding is skipped and earlier data shows. Screens that are still placeholders show only the task ID and the Figma frame name, and usually have no way forward.
 
 1. Welcome → **Get started** → four onboarding steps (**Next** × 3) → **Mimic my first shot**
 2. Home → the **+** in the tab bar → Mimic a shot sheet
-3. Tap **Paste a video link**, type any TikTok-style link → **Break it down**. (Upload a video opens the Photos picker; the simulator's library has no suitable video.)
-4. Reading the video → Project · shots → pick a shot → **Plan shot N**
-5. Analyzing → **Continue**
-6. Scan your space → **Use saved space** (the simulator has no camera or LiDAR; Start scan cannot work) → Your space → **Continue**
-7. Gear check, and everything after it that is still a placeholder
+3. Tap the **Paste a video link** text field and type any TikTok-style link, for example `https://www.tiktok.com/@demo/video/1`. **Break it down** appears once there is text; tap it. DemoMode ignores the link and always loads "Candle unboxing", 5 shots. (Upload a video opens the Photos picker; the simulator's library has no suitable video.)
+4. Reading the video → Project · shots → tap **Shot 3** (the shot the demo uses; Shot 1 is selected by default) → **Plan shot 3**
+5. Analyzing → wait for Ready → **Continue**
+6. Scan your space. **On `main` this is still the P4-01 placeholder with no way forward, until PR #11 merges**; the path ends here. After #11: tap **Use saved space** (the simulator has no camera or LiDAR, so Start scan cannot work) → Your space → **Continue**
+7. Gear check (P3, placeholder), and everything after it
 
 When your task adds a screen, reach it this way from Home. If a step above no longer matches, the app has moved on: follow the screens, and mention it in your report so this list gets updated.
 

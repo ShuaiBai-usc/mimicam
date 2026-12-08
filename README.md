@@ -42,7 +42,7 @@ open Mimicam.xcodeproj
 ```
 
 1. In Xcode, select the **Mimicam** target, open **Signing & Capabilities** and choose your team. If the bundle id is taken, set `MIMICAM_BUNDLE_ID` in your `Secrets.xcconfig`.
-2. Pick the **iPhone 16** simulator (same size as the Figma frames) or your iPhone, then Run.
+2. Pick the **iPhone 16** simulator (same size as the Figma frames) or your iPhone, then Run. No iPhone 16 in your Xcode: pick iPhone 17 or another standard-size iPhone (see `Docs/local-setup.md` step 2).
 
 Step-by-step setup, simulator and iPhone runs, and fixes for common failures: [`Docs/local-setup.md`](Docs/local-setup.md).
 
@@ -51,6 +51,7 @@ Build from the command line:
 ```bash
 xcodebuild -project Mimicam.xcodeproj -scheme Mimicam \
   -destination 'platform=iOS Simulator,name=iPhone 16' build
+# no iPhone 16? use name=iPhone 17, or the $SIM picker in Docs/local-setup.md
 ```
 
 ### DemoMode
