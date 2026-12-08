@@ -250,7 +250,8 @@ struct GearTile: View {
             }
             .foregroundStyle(isOn ? DS.Palette.ink : DS.Palette.mute)
             .padding(DS.Spacing.row)
-            .frame(width: DS.Size.tileWidth, height: DS.Size.tileHeight, alignment: .topLeading)
+            // Fills its grid column, so a row of tiles spans the screen on every iPhone size.
+            .frame(maxWidth: .infinity, minHeight: DS.Size.tileHeight, maxHeight: DS.Size.tileHeight, alignment: .topLeading)
             .background(isOn ? DS.Palette.paper : DS.Palette.mist,
                         in: RoundedRectangle(cornerRadius: DS.Radius.row))
             .overlay {
@@ -441,7 +442,9 @@ struct PlaceholderScreen: View {
         }
         HStack(spacing: DS.Spacing.s) {
             GearTile(icon: "icon-tripod", label: "Tripod", isOn: true) {}
+                .frame(width: DS.Size.tileWidth)
             GearTile(icon: "icon-tripod", label: "Tripod", isOn: false) {}
+                .frame(width: DS.Size.tileWidth)
         }
     }
     .padding(DS.Spacing.screen)
