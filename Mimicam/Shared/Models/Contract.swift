@@ -12,7 +12,8 @@ import Foundation
 
 struct VideoAnalysis: Codable, Identifiable, Hashable {
     let id: UUID
-    let title: String
+    /// Editable: the user can rename a project (Project more 74:893).
+    var title: String
     let duration: Double
     var shots: [Shot]
 }
