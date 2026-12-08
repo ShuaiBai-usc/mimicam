@@ -7,7 +7,7 @@
 import Foundation
 
 enum AnalysisPrompt {
-    static let version = "analyze-v1"
+    static let version = "analyze-v2"
 
     static let text = """
     You are a director of photography. Watch this reference video and break it into shots, \
@@ -17,13 +17,25 @@ enum AnalysisPrompt {
     - A shot ends at every hard cut or clear change of framing. Return 1 to 8 shots, in order.
     - start and end are seconds from the beginning of the video. Shots must not overlap and \
     together should cover the whole video.
-    - summary: one short line describing the action, for example "The lid comes off with a soft pop". \
-    If someone speaks in the shot, start the summary with their words in quotes.
+    - summary: what the viewer reads in the shot list, so keep it short. If someone speaks in \
+    the shot, the summary is only their words in quotes, cut to at most 10 words, for example \
+    "Okay, unboxing the candle everyone asked about." If nobody speaks, describe the action in \
+    at most 8 words, for example "The lid comes off with a soft pop". Never describe what \
+    people look like or wear.
     - title: a 2 to 4 word name for the whole video, for example "Candle unboxing".
+
+    SURFACE
+    - surface is "table" if the main subject rests on a table, desk, counter or shelf at about \
+    table height. Otherwise it is "none": a car seat, a bed, a sofa, the floor, a person standing, \
+    something held in the hand, or outdoors.
+    - When surface is "none", add the thing the subject sits or lies on (for example "Car seat" or \
+    "Bed") as a prop with removable false, if there is one.
 
     COORDINATES (very important)
     - Units are meters, degrees and seconds.
-    - The origin is the center of the table top (or the main surface the subject sits on).
+    - When surface is "table", the origin is the center of the table top. When surface is "none", \
+    the origin is a point 0.75 m above the floor at the main subject, where a table top would be, \
+    so the floor is still at y = -0.75.
     - x points to the right as seen from the camera, y points up, z points toward the camera.
     - The floor is at y = -0.75. A phone 30 cm in front of the subject and 14 cm above the \
     table is position {x: 0, y: 0.14, z: 0.30}.
@@ -63,6 +75,7 @@ enum AnalysisPrompt {
             ("start", number()),
             ("end", number()),
             ("summary", string()),
+            ("surface", string(oneOf: ["table", "none"])),
             ("plan", planSchema),
         ]))),
     ])

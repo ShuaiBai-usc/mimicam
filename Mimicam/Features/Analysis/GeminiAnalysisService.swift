@@ -71,14 +71,18 @@ struct RawShot: Decodable {
     let start: Double
     let end: Double
     let summary: String
+    /// "table" or "none" (analyze-v2). Optional so older saved responses still decode.
+    let surface: String?
     let plan: RawPlan
 
     func toContract(index: Int, videoDuration: Double) -> Shot {
         let start = max(0, start)
         let end = min(max(end, start + 0.1), max(videoDuration, start + 0.1))
-        return Shot(id: UUID(), index: index, start: start, end: end,
-                    summary: summary, thumbnailPath: nil,
-                    plan: plan.toContract(shotDuration: end - start))
+        let shot = Shot(id: UUID(), index: index, start: start, end: end,
+                        summary: summary, thumbnailPath: nil,
+                        plan: plan.toContract(shotDuration: end - start))
+        SceneSurface.record(hasTable: surface != "none", for: shot.id)
+        return shot
     }
 }
 
