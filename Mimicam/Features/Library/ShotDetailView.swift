@@ -230,8 +230,8 @@ struct ReferencePlayer: View {
     }
 }
 
-/// AVPlayerLayer filling its frame, cropped like the thumbnail.
-private struct PlayerLayerView: UIViewRepresentable {
+/// AVPlayerLayer filling its frame, cropped like the thumbnail. Also used by Video detail.
+struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
 
     func makeUIView(context: Context) -> PlayerUIView {

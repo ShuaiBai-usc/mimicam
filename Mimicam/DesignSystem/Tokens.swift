@@ -40,6 +40,9 @@ enum DS {
         static let signalGlow = Color(hex: 0xFF5A1F, opacity: 0.28) // Welcome glow center
         static let scrim = Color(hex: 0x000000, opacity: 0.42)      // pills over photos: "Push in", "Shot 3 · 3.0s"
         static let scrimSoft = Color(hex: 0x000000, opacity: 0.38)  // play button over the reference
+        static let scrimDeep = Color(hex: 0x000000, opacity: 0.7)   // bottom of the Trending shot card scrim
+        static let paperSoft = Color(hex: 0xFFFFFF, opacity: 0.7)   // "12.4k" on a Trending shot card
+        static let hint = Color(hex: 0x6B6B73)                      // "Tap what you own…" in the My gear sheet
     }
 
     /// Drop shadows, read from the Figma effect on each layer.
@@ -82,6 +85,8 @@ enum DS {
         static let meta = Font.custom("Inter-SemiBold", size: 12, relativeTo: .caption)        // "Shot 3 · 3.0s" on the reference
         static let score = Font.custom("Inter-Bold", size: 14, relativeTo: .subheadline)       // take score "86"
         static let searchField = Font.custom("Inter-Medium", size: 16, relativeTo: .body)      // search field text
+        static let name = Font.custom("Inter-SemiBold", size: 18, relativeTo: .headline)       // "Alex Rivera" on Profile
+        static let rowLabel = Font.custom("Inter-Medium", size: 16, relativeTo: .body)         // "Notifications" on Profile
     }
 
     /// Letter spacing in points, used with `.tracking(_:)`.
@@ -121,6 +126,8 @@ enum DS {
         static let scoreY: CGFloat = 7
         /// Search field top / bottom padding.
         static let fieldY: CGFloat = 11
+        /// Profile: gap between sections.
+        static let profile: CGFloat = 20
         static let m: CGFloat = 16
         /// Screen side margin in every v4 frame (393 pt wide, content 345 pt).
         static let screen: CGFloat = 24
@@ -205,5 +212,15 @@ enum DS {
         static let shotTileHeight: CGFloat = 196  // shot grid tile
         static let referenceHeight: CGFloat = 300 // Shot detail
         static let iconField: CGFloat = 18        // search icon inside the search field
+        static let trendingCard = CGSize(width: 150, height: 236) // Discover carousel
+        static let iconShoot: CGFloat = 17        // video icon in the Signal circle on a Trending card
+        static let videoThumb = CGSize(width: 52, height: 70)     // Mimic a video row
+        static let rowAction: CGFloat = 36        // ink + button on a Mimic a video row
+        static let videoHeight: CGFloat = 360     // Video detail
+        static let avatar: CGFloat = 64           // Profile
+        static let profileTileHeight: CGFloat = 80 // My gear tile on Profile
+        static let rowIcon: CGFloat = 40          // icon box on a Profile row
+        static let gearIcon: CGFloat = 26         // gear icon in a gear tile
+        static let gearSheetHeight: CGFloat = 514 // My gear sheet, home indicator included
     }
 }

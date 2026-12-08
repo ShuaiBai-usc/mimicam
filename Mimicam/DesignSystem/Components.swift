@@ -227,10 +227,10 @@ struct ChecklistRow: View {
     }
 }
 
-// MARK: - Gear tile (177:2989)
+// MARK: - Gear tile (177:2989, as used in the v4 My gear sheet 177:3090)
 
-/// 108 x 92 gear tile for "My gear" and Gear check. On: white with an Ink border and a
-/// Signal check badge. Off: Mist with Mute text.
+/// 108 x 92 gear tile for "My gear" and Gear check: icon and label top-left.
+/// On: white with an Ink border and a Signal check badge. Off: Mist with Mute icon and text.
 struct GearTile: View {
     let icon: String
     let label: String
@@ -239,22 +239,24 @@ struct GearTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: DS.Spacing.s) {
+            VStack(alignment: .leading, spacing: DS.Spacing.sPlus) {
                 Image(icon)
                     .renderingMode(.template)
                     .resizable()
-                    .frame(width: DS.Size.iconTile, height: DS.Size.iconTile)
+                    .frame(width: DS.Size.gearIcon, height: DS.Size.gearIcon)
                 Text(label)
-                    .font(DS.Typography.tile)
+                    .font(DS.Typography.chip)
+                    .lineLimit(1)
             }
             .foregroundStyle(isOn ? DS.Palette.ink : DS.Palette.mute)
-            .frame(width: DS.Size.tileWidth, height: DS.Size.tileHeight)
+            .padding(DS.Spacing.row)
+            .frame(width: DS.Size.tileWidth, height: DS.Size.tileHeight, alignment: .topLeading)
             .background(isOn ? DS.Palette.paper : DS.Palette.mist,
-                        in: RoundedRectangle(cornerRadius: DS.Radius.card))
+                        in: RoundedRectangle(cornerRadius: DS.Radius.row))
             .overlay {
                 if isOn {
-                    RoundedRectangle(cornerRadius: DS.Radius.card)
-                        .strokeBorder(DS.Palette.ink, lineWidth: DS.Size.tileBorder)
+                    RoundedRectangle(cornerRadius: DS.Radius.row)
+                        .strokeBorder(DS.Palette.ink, lineWidth: DS.Size.fieldBorder)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -262,7 +264,7 @@ struct GearTile: View {
                     Image("icon-check")
                         .renderingMode(.template)
                         .resizable()
-                        .frame(width: DS.Size.tileBadgeIcon, height: DS.Size.tileBadgeIcon)
+                        .frame(width: DS.Size.iconCheckSmall, height: DS.Size.iconCheckSmall)
                         .foregroundStyle(DS.Palette.paper)
                         .frame(width: DS.Size.tileBadge, height: DS.Size.tileBadge)
                         .background(DS.Palette.signal, in: Circle())
@@ -272,6 +274,44 @@ struct GearTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Name and icon for each kind of gear, for My gear and Gear check.
+/// A plain enum rather than an extension, so the contract type stays untouched.
+enum GearDisplay {
+    /// The gear a person can own, in the order of the My gear sheet.
+    /// Phone only and Window describe the shoot, not owned gear, so they are not listed.
+    static let ownable: [GearKind] = [.softbox, .ledPanel, .reflector, .tripod, .gimbal, .lamp, .ringLight, .slider]
+
+    static func title(_ gear: GearKind) -> String {
+        switch gear {
+        case .softbox: "Softbox"
+        case .ledPanel: "LED panel"
+        case .reflector: "Reflector"
+        case .tripod: "Tripod"
+        case .gimbal: "Gimbal"
+        case .lamp: "Lamp"
+        case .ringLight: "Ring light"
+        case .slider: "Slider"
+        case .phoneOnly: "Phone only"
+        case .window: "Window"
+        }
+    }
+
+    static func icon(_ gear: GearKind) -> String {
+        switch gear {
+        case .softbox: "icon-softbox"
+        case .ledPanel: "icon-panel"
+        case .reflector: "icon-reflector"
+        case .tripod: "icon-tripod"
+        case .gimbal: "icon-gimbal"
+        case .lamp: "icon-lamp"
+        case .ringLight: "icon-sun"
+        case .slider: "icon-route"
+        case .phoneOnly: "icon-phone"
+        case .window: "icon-window"
+        }
     }
 }
 
