@@ -190,10 +190,10 @@ struct AnalyzingView: View {
     private func summary(_ plan: ShotPlan) -> some View {
         let columns = [GridItem(.flexible(), spacing: DS.Spacing.sm), GridItem(.flexible(), spacing: DS.Spacing.sm)]
         return LazyVGrid(columns: columns, spacing: DS.Spacing.sm) {
-            StatCard(value: "\(plan.lensMM)mm", label: "Lens")
-            StatCard(value: String(format: "%.1f m", plan.camera.position.y + Self.tableHeight), label: "Height")
-            StatCard(value: "\(plan.lights.count)", label: "Lights")
-            StatCard(value: LibraryFormat.move(plan.move.type), label: "Move")
+            AnalyzedStatCard(value: "\(plan.lensMM)mm", label: "Lens")
+            AnalyzedStatCard(value: String(format: "%.1f m", plan.camera.position.y + Self.tableHeight), label: "Height")
+            AnalyzedStatCard(value: "\(plan.lights.count)", label: "Lights")
+            AnalyzedStatCard(value: LibraryFormat.move(plan.move.type), label: "Move")
         }
     }
 
@@ -287,7 +287,7 @@ private struct Spinner: View {
 
 // MARK: - Stat card (52:346)
 
-private struct StatCard: View {
+private struct AnalyzedStatCard: View {
     let value: String
     let label: String
 
