@@ -57,8 +57,8 @@ struct RootView: View {
         case .gearCheck(let projectID, let shotID): GearCheckView(projectID: projectID, shotID: shotID)
         case .plan(let projectID, let shotID): PlanView(projectID: projectID, shotID: shotID)
         case .capture: CaptureView()
-        case .takeReview: TakeReviewView()
-        case .edit: EditView()
+        case .takeReview(let projectID, let takeID): TakeReviewView(projectID: projectID, takeID: takeID)
+        case .edit(let projectID): EditView(projectID: projectID)
         }
     }
 }

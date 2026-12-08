@@ -5,6 +5,8 @@
 import SwiftUI
 
 struct EditView: View {
+    let projectID: UUID
+
     @Environment(\.services) private var services
 
     var body: some View {
@@ -13,6 +15,6 @@ struct EditView: View {
 }
 
 #Preview {
-    EditView()
+    EditView(projectID: UUID())
         .environment(\.services, .mock)
 }

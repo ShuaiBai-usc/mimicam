@@ -5,6 +5,9 @@
 import SwiftUI
 
 struct TakeReviewView: View {
+    let projectID: UUID
+    let takeID: UUID
+
     @Environment(\.services) private var services
 
     var body: some View {
@@ -13,6 +16,6 @@ struct TakeReviewView: View {
 }
 
 #Preview {
-    TakeReviewView()
+    TakeReviewView(projectID: UUID(), takeID: UUID())
         .environment(\.services, .mock)
 }
