@@ -29,6 +29,8 @@ One card per agent session. Paste the card into a fresh session together with `A
 | [P4-03](P4-03.md) | Guidance engine and edge glow | P4 | Tue 21:00 | To do |
 | [P4-04](P4-04.md) | Match % | P4 | Tue 21:00 | To do |
 | [P4-05](P4-05.md) | Recording, countdown, shot strip | P4 | Wed 13:00 | To do |
+| [P4-06](P4-06.md) | Light check | P4 | Wed 13:00 | To do · Should |
+| [P4-07](P4-07.md) | Outdoor mode: sun position and direction | P4 | Wed 18:00 | To do · Should |
 | [P5-01](P5-01.md) | Contract, protocols and mocks | P5 | Mon 11:00 | Scaffolded, needs team review |
 | [P5-02](P5-02.md) | AGENTS.md, PR template and task cards | P5 | Mon 11:00 | Scaffolded, needs team review |
 | [P5-03](P5-03.md) | Project store and progress | P5 | Tue 21:00 | To do |

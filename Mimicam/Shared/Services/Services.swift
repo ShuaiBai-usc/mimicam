@@ -42,6 +42,8 @@ struct Services {
         #endif
         // P4: LiDAR check and the saved space.
         s.roomScanner = LiveRoomScanner()
+        // P2-05: Gemini outside DemoMode, the rule-based fallback alone inside it.
+        s.planAdapter = GeminiPlanAdapter()
         return s
     }
 }

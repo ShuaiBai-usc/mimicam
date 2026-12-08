@@ -4,7 +4,7 @@ Owner: P2. The app sends the copy in `Mimicam/Features/Analysis/AnalysisPrompt.s
 
 | | |
 |---|---|
-| Prompt version | `analyze-v1` |
+| Prompt version | `analyze-v2` |
 | Model | `gemini-4-hydrogen` (`GeminiClient.defaultModel`) |
 | Call | Files API resumable upload → wait for `ACTIVE` → `generateContent` with `responseMimeType: application/json` and `responseSchema` |
 | Temperature | 0.2 |
@@ -17,12 +17,16 @@ You are a director of photography. Watch this reference video and break it into 
 SHOTS
 - A shot ends at every hard cut or clear change of framing. Return 1 to 8 shots, in order.
 - start and end are seconds from the beginning of the video. Shots must not overlap and together should cover the whole video.
-- summary: one short line describing the action, for example "The lid comes off with a soft pop". If someone speaks in the shot, start the summary with their words in quotes.
+- summary: what the viewer reads in the shot list, so keep it short. If someone speaks in the shot, the summary is only their words in quotes, cut to at most 10 words, for example "Okay, unboxing the candle everyone asked about." If nobody speaks, describe the action in at most 8 words, for example "The lid comes off with a soft pop". Never describe what people look like or wear.
 - title: a 2 to 4 word name for the whole video, for example "Candle unboxing".
+
+SURFACE
+- surface is "table" if the main subject rests on a table, desk, counter or shelf at about table height. Otherwise it is "none": a car seat, a bed, a sofa, the floor, a person standing, something held in the hand, or outdoors.
+- When surface is "none", add the thing the subject sits or lies on (for example "Car seat" or "Bed") as a prop with removable false, if there is one.
 
 COORDINATES (very important)
 - Units are meters, degrees and seconds.
-- The origin is the center of the table top (or the main surface the subject sits on).
+- When surface is "table", the origin is the center of the table top. When surface is "none", the origin is a point 0.75 m above the floor at the main subject, where a table top would be, so the floor is still at y = -0.75.
 - x points to the right as seen from the camera, y points up, z points toward the camera.
 - The floor is at y = -0.75. A phone 30 cm in front of the subject and 14 cm above the table is position {x: 0, y: 0.14, z: 0.30}.
 - tiltDeg is negative when the phone points down. A straight top-down shot is about -88. A level shot is 0.
@@ -51,6 +55,7 @@ Gemini returns the contract's `VideoAnalysis` shape **without IDs** and without 
   duration: number,
   shots: [{
     index: integer, start: number, end: number, summary: string,
+    surface: "table" | "none",
     plan: {
   shotType: "close-up" | "medium" | "wide" | "top-down",
   lensMM: integer,
@@ -68,6 +73,11 @@ Gemini returns the contract's `VideoAnalysis` shape **without IDs** and without 
   }]
 }
 ```
+
+## Changes
+
+- **v2** (Dec 7): summaries cut to a quoted line of at most 10 words, or an action of at most 8 words; new `surface` field (`table` / `none`) so scenes without a table (a car, a bed) get no table in the illustration and an origin 0.75 m above the floor at the subject. `surface` is kept on the device by `SceneSurface` until the contract has a field for it.
+- **v1** (Dec 7): first version.
 
 ## Test results
 
