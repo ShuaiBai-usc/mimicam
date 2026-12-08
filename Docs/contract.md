@@ -21,6 +21,10 @@ The types are code, not prose: `Mimicam/Shared/Models/Contract.swift` and `Mimic
 | `Take`, `TakeScore` | Capture (P4) and `ScoringService` (P5) |
 | `Project` | Created after analysis, saved by `ProjectStore` (P5) |
 
+## Changes after the freeze
+
+- **Dec 8 (P5-03):** `VideoAnalysis.title` is `var` instead of `let`, so a project can be renamed. Decoding and saved data are unchanged.
+
 ## JSON rules
 
 The mocks in `Mimicam/Resources/Mocks/` decode with a plain `JSONDecoder()`, and so must the Gemini output after P2 maps it.
