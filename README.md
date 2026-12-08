@@ -64,6 +64,9 @@ mimicam/
 ├── Config/                   Base.xcconfig, Secrets.example.xcconfig, Info.plist
 ├── Docs/
 │   ├── contract.md           Data contract notes (types live in Shared/Models)
+│   ├── pr-checklist.md       Self-test every agent runs before a PR
+│   ├── review.md             How P5 reviews and merges
+│   ├── evidence/             Screenshots from each PR, per task ID
 │   ├── design-map.md         Figma frames and components → SwiftUI
 │   ├── frames/               Reference PNGs exported from Figma
 │   ├── prompts/              Gemini prompts
@@ -101,8 +104,8 @@ Each person works with a coding agent, one task card per agent session:
 
 1. Pick your next card in `Docs/tasks/` and paste it into a fresh agent session.
 2. Branch `p<n>/<task-id>-<short-name>`, commit with the task ID, open a PR with the template.
-3. Run anything camera, AR or scan related on a real iPhone before opening the PR.
-4. P5 merges at the checkpoints and runs the demo path after each merge.
+3. Before opening the PR, have your agent run `Docs/pr-checklist.md` and paste the results into the PR. Run anything camera, AR or scan related on a real iPhone.
+4. P5 reviews against `Docs/review.md`, merges at the checkpoints and runs the demo path after each merge.
 
 | Checkpoint | Must land |
 |---|---|

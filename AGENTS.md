@@ -74,16 +74,21 @@ Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the 
 1. One task per agent session. Start a fresh session for the next task so context stays clean.
 2. Branch from `main`: `p<person>/<task-id>-<short-name>`, for example `p3/P3-02-view-presets`.
 3. Small commits with clear messages that start with the task ID: `P3-02: animate camera between view presets`.
-4. Open a PR into `main` using the template. P5 merges at the checkpoints: Mon 21:00, Tue 13:00, Tue 21:00, Wed 13:00. Code freeze Wed 18:00.
-5. Contract changes after Monday 11:00: post in the group chat, P5 updates the models and mocks, everyone pulls.
+4. Before you open a PR, run every step of `Docs/pr-checklist.md` and paste the results into the PR. This is not optional: P5 sends back a PR without them before reading its code.
+5. Open a PR into `main` using the template. P5 reviews against `Docs/review.md` and merges at the checkpoints: Mon 21:00, Tue 13:00, Tue 21:00, Wed 13:00. Code freeze Wed 18:00.
+6. Contract changes after Monday 11:00: post in the group chat, P5 updates the models and mocks, everyone pulls.
 
 ## Done means
 
-- The app builds for the simulator with no new warnings in your files:
-  `xcodebuild -project Mimicam.xcodeproj -scheme Mimicam -destination 'platform=iOS Simulator,name=iPhone 16' build`
-- Your previews render.
-- Every acceptance check on your task card passes. Camera, AR, scan and recording checks run on a real iPhone; the simulator cannot run them.
+All of these, checked by you, not assumed. `Docs/pr-checklist.md` has the commands.
+
+- Rebased on the latest `main`; the PR contains only your task's commits.
+- The app builds for the simulator with no new warnings in your files.
+- Your screens are reachable in the running app from Home, not only in `#Preview`, and the screens next to them still work.
+- Every acceptance check on your task card passes, and the PR says how each was checked. Camera, AR, scan, recording, location and Photos checks count only on a real iPhone; the simulator cannot run them.
 - The PR has a screenshot of each screen next to its Figma frame.
+
+Never write that something works if you did not run it. "Not verified" is an acceptable answer; a wrong "verified" is not.
 
 ## Report at the end of every session
 

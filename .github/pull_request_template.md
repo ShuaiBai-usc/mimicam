@@ -1,14 +1,33 @@
+<!-- Run every step of Docs/pr-checklist.md first. P5 reviews against Docs/review.md.
+     Fill every section; write "None" where there is nothing. -->
+
 ## Task
 
-<!-- Task ID and title, e.g. P3-02 · View presets -->
+<!-- Task ID and title, e.g. P3-02 · View presets. If this needs an unmerged PR: "Depends on #N" and why. -->
 
 ## What changed
 
 -
 
+## Test evidence
+
+<!-- Required. A PR without this goes back before code review. -->
+
+- Rebased on `main` at: <!-- commit hash from `git rev-parse --short origin/main` -->
+- Build (last 3 lines of `build/pr-build.log`):
+
+```
+```
+
+- Warnings in my files: <!-- None, or list them -->
+- Simulator: <!-- e.g. iPhone 16, iOS 18.2 -->
+- Device: <!-- model and iOS version, or "Not tested on a device" -->
+- Reached my screens in the running app from Home: <!-- yes, and the taps that get there -->
+- Gemini live call (if this task calls Gemini): <!-- shot count and one summary it returned, or "Not applicable" -->
+
 ## Screens vs Figma
 
-<!-- One row per screen: simulator screenshot (iPhone 16) next to the Figma frame, with its node ID. -->
+<!-- One row per screen. Screenshots live in Docs/evidence/<TASK-ID>/ (see Docs/pr-checklist.md step 5). -->
 
 | Figma frame | This PR |
 |---|---|
@@ -20,13 +39,18 @@
 
 ## Acceptance checks
 
-<!-- Copy the checks from the task card and tick the ones you verified. Say how: simulator, device (which iPhone), preview. -->
+<!-- Every check from the task card. [x] + how: simulator, preview, or device (which iPhone). [ ] + why not.
+     Camera, AR, scan, recording, location and Photos checks count only on a device. -->
 
 - [ ]
 
 ## Mocked or not verified
 
-<!-- What still runs on a Mock, and what you could not check (e.g. needs LiDAR). -->
+<!-- What still runs on a Mock, and what you could not check. -->
+
+## Outside my folders
+
+<!-- Files outside your task card's list, and the owner who agreed. "None" if none. -->
 
 ## Contract
 
