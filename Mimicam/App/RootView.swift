@@ -53,10 +53,10 @@ struct RootView: View {
         case .reading(let videoURL): ReadingView(videoURL: videoURL)
         case .shotList(let projectID): ShotListView(projectID: projectID)
         case .analyzing(let projectID, let shotID): AnalyzingView(projectID: projectID, shotID: shotID)
-        case .scan: ScanView()
+        case .scan(let projectID, let shotID): ScanView(projectID: projectID, shotID: shotID)
         case .gearCheck: GearCheckView()
         case .plan: PlanView()
-        case .capture: CaptureView()
+        case .capture(let projectID, let shotID): CaptureView(projectID: projectID, shotID: shotID)
         case .takeReview: TakeReviewView()
         case .edit: EditView()
         }

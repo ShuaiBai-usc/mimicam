@@ -34,6 +34,14 @@ struct Services {
         if !AppConfig.isDemoMode {
             s.analysis = GeminiAnalysisService()
         }
+        // P4: live AR capture on devices that support it; the simulator keeps the mock.
+        #if !targetEnvironment(simulator)
+        if ARCaptureService.isSupported {
+            s.capture = ARCaptureService.shared
+        }
+        #endif
+        // P4: LiDAR check and the saved space.
+        s.roomScanner = LiveRoomScanner()
         return s
     }
 }
