@@ -50,9 +50,9 @@ struct RootView: View {
     @ViewBuilder
     private func destination(for route: Route) -> some View {
         switch route {
-        case .reading: ReadingView()
-        case .shotList: ShotListView()
-        case .analyzing: AnalyzingView()
+        case .reading(let videoURL): ReadingView(videoURL: videoURL)
+        case .shotList(let projectID): ShotListView(projectID: projectID)
+        case .analyzing(let projectID, let shotID): AnalyzingView(projectID: projectID, shotID: shotID)
         case .scan: ScanView()
         case .gearCheck: GearCheckView()
         case .plan: PlanView()
