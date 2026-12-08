@@ -90,12 +90,12 @@ Do not work around any of these. In Phase 1, finish the remaining Phase 1 checks
 5. **Screenshots** of each screen, next to its Figma frame:
 
    ```bash
-   mkdir -p Docs/evidence/<TASK-ID>
-   xcrun simctl io "$SIM" screenshot Docs/evidence/<TASK-ID>/<node-id>.png
-   sips -Z 1000 Docs/evidence/<TASK-ID>/<node-id>.png
+   mkdir -p build/evidence/<TASK-ID>
+   xcrun simctl io "$SIM" screenshot build/evidence/<TASK-ID>/<node-id>.png
+   sips -Z 1000 build/evidence/<TASK-ID>/<node-id>.png
    ```
 
-   Compare each with `Docs/frames/<node-id>.png`. If your simulator is not 393 × 852 pt, compare layout, text and components, not pixel positions, and name the simulator in the PR. Every difference goes under "Deviations from Figma". Commit the screenshots.
+   Compare each with `Docs/frames/<node-id>.png`. If your simulator is not 393 × 852 pt, compare layout, text and components, not pixel positions, and name the simulator in the PR. Every difference goes under "Deviations from Figma". **Never commit screenshots**: `build/` is gitignored on purpose. Images go only into the PR description (Phase 4).
 
 6. **Acceptance checks.** For every check on your card: `[x]` with how you checked it (simulator, preview, or device model and iOS version), or `[ ]` with why not.
    - Camera, AR, scan, recording, location and Photos checks count only on a real iPhone (`Docs/local-setup.md` step 7).
@@ -104,10 +104,10 @@ Do not work around any of these. In Phase 1, finish the remaining Phase 1 checks
 
 ## Phase 4 · Open the PR
 
-Fill every section of `.github/pull_request_template.md` with the results from Phase 3; write "None" where there is nothing. Push first, then link screenshots by commit hash, not branch name (branch links break once the branch is deleted after merging): `![](https://github.com/ShuaiBai-usc/mimicam/blob/<commit-sha>/Docs/evidence/<TASK-ID>/<node-id>.png?raw=true)`, with `<commit-sha>` from `git rev-parse HEAD`. If anything from Phase 3 is not done, open the PR as a draft and say what is missing at the top.
+Fill every section of `.github/pull_request_template.md` with the results from Phase 3; write "None" where there is nothing. Agents cannot upload images to a PR, so in the "Screens vs Figma" table write each screenshot's file name (for example `build/evidence/P3-03/53-302.png`) where the image goes, and ask your human to drag the files from `build/evidence/<TASK-ID>/` into those spots in the PR description on GitHub. If anything from Phase 3 is not done, open the PR as a draft and say what is missing at the top.
 
 P5's review follows `Docs/review.md`. Read it: a PR that fails its step 1 goes back without a code review.
 
 ## Phase 5 · Report to your human
 
-In this order: files changed; checks verified and how; what you could not verify; deviations from Figma and `DESIGN-GAP` items; what you need from another owner.
+In this order: files changed; checks verified and how; the screenshot folder to drag into the PR; what you could not verify; deviations from Figma and `DESIGN-GAP` items; what you need from another owner.

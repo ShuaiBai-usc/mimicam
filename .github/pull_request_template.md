@@ -27,7 +27,7 @@
 
 ## Screens vs Figma
 
-<!-- One row per screen. Screenshots live in Docs/evidence/<TASK-ID>/ (Docs/agent-workflow.md Phase 3 step 5). -->
+<!-- One row per screen. Drag the simulator screenshot (build/evidence/<TASK-ID>/) into the right column. Do not commit screenshots. -->
 
 | Figma frame | This PR |
 |---|---|

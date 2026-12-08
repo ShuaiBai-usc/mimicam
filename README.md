@@ -70,7 +70,6 @@ mimicam/
 │   ├── agent-workflow.md     What every agent does each session, before and after coding
 │   ├── local-setup.md        Install, build, run in the simulator and on an iPhone
 │   ├── review.md             How P5's agent reviews and merges a PR
-│   ├── evidence/             Screenshots from each PR, per task ID
 │   ├── design-map.md         Figma frames and components → SwiftUI
 │   ├── frames/               Reference PNGs exported from Figma
 │   ├── prompts/              Gemini prompts
