@@ -10,35 +10,50 @@ import SwiftUI
 struct OnboardingView: View {
     /// Shared with RootView: once true, onboarding never shows again.
     @AppStorage(OnboardingView.doneKey) private var isDone = false
-    @State private var page = 0
+    /// 0 is Welcome, 1 to 4 are the steps. Optional because `scrollPosition` needs it;
+    /// nil until the first swipe, which is Welcome.
+    @State private var page: Int?
 
     static let doneKey = "hasOnboarded"
 
+    private var current: Int { page ?? 0 }
+
     var body: some View {
-        ZStack {
-            if page == 0 {
+        // A paging scroll view, so pages follow the finger and slide the way you swipe.
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
                 WelcomePage { go(to: 1) }
-                    .transition(.move(edge: .leading))
-            } else if let step = OnboardingStep.all.first(where: { $0.number == page }) {
-                StepPage(step: step,
-                         onNext: { step.isLast ? finish() : go(to: step.number + 1) },
-                         onSkip: finish)
-                    .id(step.number)
-                    .transition(.asymmetric(insertion: .move(edge: .trailing),
-                                            removal: .move(edge: .leading)))
+                    .containerRelativeFrame(.horizontal)
+                    .id(0)
+                ForEach(OnboardingStep.all) { step in
+                    StepPage(step: step) { step.isLast ? finish() : go(to: step.number + 1) }
+                        .containerRelativeFrame(.horizontal)
+                        .id(step.number)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $page)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        // Let Welcome's dark background reach under the status bar, without the system's
+        // scroll edge dimming on top of it.
+        .scrollClipDisabled()
+        .modifier(NoScrollEdgeEffect())
+        .background(DS.Palette.paper)
+        // Skip stays put while the steps slide under it. Welcome has no Skip in Figma.
+        .overlay(alignment: .topTrailing) {
+            if current > 0 {
+                SkipButton(action: finish)
+                    .padding(.top, DS.Spacing.sPlus)
+                    .padding(.horizontal, DS.Spacing.screen)
+                    .transition(.opacity)
             }
         }
-        .background(page == 0 ? DS.Palette.ink : DS.Palette.paper)
-        // Swipe left for the next screen, right for the previous one.
-        .gesture(DragGesture(minimumDistance: DS.Spacing.l).onEnded { drag in
-            if drag.translation.width < -DS.Spacing.l, page < OnboardingStep.all.count {
-                go(to: page + 1)
-            } else if drag.translation.width > DS.Spacing.l, page > 1 {
-                go(to: page - 1)
-            }
-        })
+        .animation(.smooth(duration: 0.35), value: current > 0)
         // Welcome is dark, so its status bar is light.
-        .preferredColorScheme(page == 0 ? .dark : .light)
+        .preferredColorScheme(current == 0 ? .dark : .light)
     }
 
     private func go(to next: Int) {
@@ -47,6 +62,26 @@ struct OnboardingView: View {
 
     private func finish() {
         withAnimation(.smooth(duration: 0.35)) { isDone = true }
+    }
+}
+
+private struct NoScrollEdgeEffect: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            content
+        }
+    }
+}
+
+private struct SkipButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button("Skip", action: action)
+            .font(DS.Typography.cardTitle)
+            .foregroundStyle(DS.Palette.mute)
     }
 }
 
@@ -131,17 +166,16 @@ private struct WelcomePage: View {
 private struct StepPage: View {
     let step: OnboardingStep
     let onNext: () -> Void
-    let onSkip: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // Room for the Skip button, which OnboardingView keeps fixed above the pages.
             HStack {
                 Spacer()
-                Button("Skip", action: onSkip)
-                    .font(DS.Typography.cardTitle)
-                    .foregroundStyle(DS.Palette.mute)
+                SkipButton {}.hidden()
             }
             .padding(.top, DS.Spacing.sPlus)
+            .accessibilityHidden(true)
 
             Image(step.image)
                 .resizable()

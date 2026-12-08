@@ -224,7 +224,7 @@ struct MyGearSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Set<GearKind> = []
 
-    private let columns = Array(repeating: GridItem(.fixed(DS.Size.tileWidth), spacing: DS.Spacing.sPlus), count: 3)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.sPlus), count: 3)
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.row) {
@@ -236,7 +236,8 @@ struct MyGearSheet: View {
                 ForEach(GearDisplay.ownable, id: \.self) { item in
                     GearTile(icon: GearDisplay.icon(item), label: GearDisplay.title(item),
                              isOn: selection.contains(item)) {
-                        withAnimation(.smooth(duration: 0.35)) {
+                        // Faster than the default 0.35 s: a tap should feel instant (device test, 8 Dec).
+                        withAnimation(.smooth(duration: 0.15)) {
                             if selection.contains(item) { selection.remove(item) } else { selection.insert(item) }
                         }
                     }
