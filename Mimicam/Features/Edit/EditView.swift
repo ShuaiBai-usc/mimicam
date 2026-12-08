@@ -1,20 +1,32 @@
-// Owner: P5. Task card: Docs/tasks/P5-05.md
-// Figma: 03 Mimic & edit (54:386)
-// Replace the placeholder with the real screen. Keep the type name: the router uses it.
+// Owner: P5. Task cards: Docs/tasks/P5-03.md (Project progress), P5-05 (Auto edit), P5-06 (export)
+// Figma: Project progress (54:586), Auto edit (54:671)
+//
+// The route `.edit(projectID:)` opens Project progress; Build my version moves on
+// to the auto edit in place. Keep the type name: the router uses it.
 
 import SwiftUI
 
 struct EditView: View {
     let projectID: UUID
 
-    @Environment(\.services) private var services
+    @State private var isEditing = false
 
     var body: some View {
-        PlaceholderScreen(title: "Build my version", task: "P5-05", figmaFrame: "03 Mimic & edit (54:386)")
+        if isEditing {
+            // TODO(P5-05): Auto edit (54:671) replaces this placeholder.
+            PlaceholderScreen(title: "Build my version", task: "P5-05", figmaFrame: "Auto edit (54:671)")
+                .toolbar(.visible, for: .navigationBar)
+        } else {
+            ProjectProgressView(projectID: projectID) { isEditing = true }
+        }
     }
 }
 
 #Preview {
-    EditView(projectID: UUID())
-        .environment(\.services, .mock)
+    let services = Services.mock
+    let project = ProgressPreviewData.project
+    Task { await services.store.save(project) }
+    return NavigationStack { EditView(projectID: project.id) }
+        .environment(AppRouter())
+        .environment(\.services, services)
 }
