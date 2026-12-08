@@ -14,8 +14,8 @@ struct ProjectProgressView: View {
     @State private var project: Project?
     @State private var isMorePresented = false
     @State private var isDeleteConfirmPresented = false
-    @State private var isRenamePresented = false
-    @State private var newTitle = ""
+    @State private var isRenaming = false
+    @State private var renameText = ""
 
     private var shots: [Shot] { project?.analysis.shots ?? [] }
 
@@ -43,23 +43,30 @@ struct ProjectProgressView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task { await load() }
         .mimicamSheet(isPresented: $isMorePresented, height: Layout.moreSheetHeight) {
-            ProjectMoreSheet(
-                keptTakeURLs: keptTakeURLs,
-                onRename: {
-                    isMorePresented = false
-                    newTitle = project?.analysis.title ?? ""
-                    isRenamePresented = true
-                },
-                onDelete: {
-                    isMorePresented = false
-                    isDeleteConfirmPresented = true
-                })
+            if isRenaming {
+                // DESIGN-GAP: Figma shows Rename in the menu but no rename screen. The menu sheet
+                // turns into a name field with Save, built from the sheet header, field and button.
+                RenameProjectForm(text: $renameText,
+                                  onCancel: { isMorePresented = false },
+                                  onSave: {
+                                      rename(to: renameText)
+                                      isMorePresented = false
+                                  })
+            } else {
+                ProjectMoreSheet(
+                    keptTakeURLs: keptTakeURLs,
+                    onRename: {
+                        renameText = project?.analysis.title ?? ""
+                        isRenaming = true
+                    },
+                    onDelete: {
+                        isMorePresented = false
+                        isDeleteConfirmPresented = true
+                    })
+            }
         }
-        // DESIGN-GAP: Figma shows Rename in the menu but no rename screen; a system text alert.
-        .alert("Rename", isPresented: $isRenamePresented) {
-            TextField("Name", text: $newTitle)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") { rename(to: newTitle) }
+        .onChange(of: isMorePresented) { _, isPresented in
+            if !isPresented { isRenaming = false }
         }
         .overlay {
             if isDeleteConfirmPresented {
@@ -250,6 +257,36 @@ struct ProjectProgressView: View {
         static let thumb = CGSize(width: 46, height: 60)
         static let checkInset: CGFloat = 6
         static let moreSheetHeight: CGFloat = 380
+    }
+}
+
+// MARK: - Rename (DESIGN-GAP, inside the Project more sheet)
+
+private struct RenameProjectForm: View {
+    @Binding var text: String
+    let onCancel: () -> Void
+    let onSave: () -> Void
+    @FocusState private var isFocused: Bool
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.m) {
+            SheetHeader(title: "Rename", onClose: onCancel)
+            TextField("Name", text: $text)
+                .font(DS.Typography.searchField)
+                .foregroundStyle(DS.Palette.ink)
+                .focused($isFocused)
+                .submitLabel(.done)
+                .onSubmit { if !trimmed.isEmpty { onSave() } }
+                .padding(.horizontal, DS.Spacing.row)
+                .frame(height: DS.Size.buttonHeight)
+                .background(DS.Palette.mist, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
+            Button("Save", action: onSave)
+                .buttonStyle(MimicamButtonStyle(kind: .primary))
+                .disabled(trimmed.isEmpty)
+        }
+        .onAppear { isFocused = true }
     }
 }
 
