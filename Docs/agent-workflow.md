@@ -104,7 +104,7 @@ Do not work around any of these. In Phase 1, finish the remaining Phase 1 checks
 
 ## Phase 4 · Open the PR
 
-Fill every section of `.github/pull_request_template.md` with the results from Phase 3; write "None" where there is nothing. Link screenshots as `![](https://github.com/ShuaiBai-usc/mimicam/blob/<branch>/Docs/evidence/<TASK-ID>/<node-id>.png?raw=true)`. If anything from Phase 3 is not done, open the PR as a draft and say what is missing at the top.
+Fill every section of `.github/pull_request_template.md` with the results from Phase 3; write "None" where there is nothing. Push first, then link screenshots by commit hash, not branch name (branch links break once the branch is deleted after merging): `![](https://github.com/ShuaiBai-usc/mimicam/blob/<commit-sha>/Docs/evidence/<TASK-ID>/<node-id>.png?raw=true)`, with `<commit-sha>` from `git rev-parse HEAD`. If anything from Phase 3 is not done, open the PR as a draft and say what is missing at the top.
 
 P5's review follows `Docs/review.md`. Read it: a PR that fails its step 1 goes back without a code review.
 
