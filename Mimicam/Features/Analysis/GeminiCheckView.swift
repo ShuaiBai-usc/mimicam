@@ -51,7 +51,7 @@ struct GeminiCheckView: View {
     private func load(_ item: PhotosPickerItem?) async {
         guard let item else { return }
         do {
-            if let movie = try await item.loadTransferable(type: PickedMovie.self) {
+            if let movie = try await item.loadTransferable(type: GeminiCheckMovie.self) {
                 videoURL = movie.url
             }
         } catch {
@@ -83,7 +83,7 @@ struct GeminiCheckView: View {
 }
 
 /// A video picked from Photos, copied to a temporary file we can upload.
-struct PickedMovie: Transferable {
+struct GeminiCheckMovie: Transferable {
     let url: URL
 
     static var transferRepresentation: some TransferRepresentation {
@@ -94,7 +94,7 @@ struct PickedMovie: Transferable {
                 .appendingPathComponent(UUID().uuidString)
                 .appendingPathExtension(received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension)
             try FileManager.default.copyItem(at: received.file, to: copy)
-            return PickedMovie(url: copy)
+            return GeminiCheckMovie(url: copy)
         }
     }
 }
