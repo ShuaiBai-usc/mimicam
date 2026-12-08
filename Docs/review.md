@@ -1,54 +1,85 @@
-# How P5 reviews and merges
+# Review procedure
 
-This is the standard every PR is merged against. It is written for the authors and their agents, so you know before you open a PR what passes.
+For the agent P5 uses to review and merge a PR. Authors' agents: read this to know what your PR is checked against; Phase 3 of `Docs/agent-workflow.md` covers the same ground from your side.
 
-P5 checks that your PR is safe to merge and that the app still works with it. P5 does not test your feature for you or fix your code: you own your task until it is accepted.
-
-## When
-
-P5 merges at the checkpoints: Mon 21:00, Tue 13:00, Tue 21:00, Wed 13:00. Code freeze Wed 18:00. A PR that is ready 1 hour before a checkpoint is in that merge. Later PRs wait for the next one.
+You check that the PR is complete, safe to merge and does not break the app. You do not test the author's feature for them and you do not fix their code. Merging and posting comments are visible to the whole team: show your human the verdict and the comment first, and merge only after they confirm.
 
 ## Step 1 · Is the PR complete?
 
-Checked first, before reading any code. If one is missing, the PR goes back with a comment naming what is missing.
+```bash
+gh pr view <N> --json title,isDraft,headRefName,headRefOid,mergeable,body
+```
 
-- [ ] Rebased on the latest `main`, or `Depends on #N` is stated
-- [ ] Every template section is filled (or says "None")
-- [ ] **Test evidence**: build log tail ending in `** BUILD SUCCEEDED **`, the simulator used, the device model or "Not tested on a device"
-- [ ] A screenshot for every screen in the task, next to its Figma frame
-- [ ] Every acceptance check on the task card is listed, with how it was checked or why not
+- Draft: do not merge, and do not mark it ready yourself. Review it if asked, then tell your human it is still a draft.
+- The body has every template section filled or "None".
+- **Test evidence**: a build tail ending in `** BUILD SUCCEEDED **`, the simulator, the device model or "Not tested on a device".
+- A screenshot for every screen on the task card.
+- Every acceptance check from the card is listed with how it was checked or why not.
+
+Anything missing: verdict **Changes requested**, naming what is missing. Stop here.
 
 ## Step 2 · Is it safe to merge?
 
-- [ ] Only files from the task card's "Files you may touch", or the owner agreed in the PR
-- [ ] No changes to `Shared/Models` or `ServiceProtocols.swift` without P5's approval
-- [ ] No `project.pbxproj` edits, secrets, keys, team IDs or large binaries
-- [ ] P5 builds it merged with the current `main`: it builds with no new warnings in the author's files
-- [ ] No duplicate file names in `Mimicam/` and no second version of a design system component
+```bash
+git fetch origin pull/<N>/head:pr<N> -f
+git diff --name-only origin/main...pr<N>
+git log --oneline origin/main..pr<N>
+```
+
+- Every file is in the task card's "Files you may touch", or the PR names the owner who agreed. Exception: a feature owner may add their Live service to `Services.forLaunch()`.
+- No changes to `Shared/Models` or `ServiceProtocols.swift` without P5's approval.
+- No `project.pbxproj` edits, secrets, keys, team IDs, or binaries over 1 MB other than the demo video.
+- The commits are this task's. If the branch contains another open PR's commits, note which; merging this one closes those too.
+
+Build the PR merged with the current `main`, and compare warnings with `main` (same commands as `Docs/agent-workflow.md` Phase 1 step 3 and Phase 3 step 3):
+
+```bash
+git switch -c review-<N> origin/main && git merge --no-edit pr<N>
+```
+
+- Conflicts: see "Merge conflicts" below.
+- Build fails: **Changes requested**, with the first error.
+- New warnings in the author's files: list them with file and line.
 
 ## Step 3 · Does the app still work?
 
-P5 runs the demo path in the simulator up to and through the author's screens:
+Install the build and run the demo path in the simulator from Home through the author's screens and one screen past them. Note where it stops and why. A screen that is unreachable or breaks the screen before it: **Blocked**.
 
-- [ ] The author's screens are reachable from Home and lead to the next step
-- [ ] The screens before and after still work
-- [ ] DemoMode still runs offline
-
-From Tue 21:00, P5 also runs the demo path on a device after the merge.
+From Tue 21:00, also ask your human to run the demo path on a device after the merge.
 
 ## Verdicts
 
-| Verdict | When | What happens |
-|---|---|---|
-| **Merge** | All three steps pass | Merged at the checkpoint |
-| **Merge with follow-up** | Builds and does not break the demo path, but a device check or a small fix is still open | Merged so others are not blocked. P5 comments the open items with a due checkpoint; the author fixes them in a new PR |
-| **Changes requested** | Step 1 incomplete, a file outside the author's folders, a contract change without approval, or the build fails | Not merged. The author fixes and pushes to the same branch; P5 looks again at the next checkpoint |
-| **Blocked** | Breaks the demo path or another owner's screens | Not merged until fixed. P5 tells the author in the group chat the same evening |
+| Verdict | When |
+|---|---|
+| **Merge** | Steps 1–3 pass |
+| **Merge with follow-up** | Builds and does not break the demo path, but a device check or a small fix is open. Allowed for camera, AR and scan work until Tue 21:00; after that they need a device result |
+| **Changes requested** | Step 1 incomplete, files outside the author's folders, a contract change without approval, or the build fails |
+| **Blocked** | Breaks the demo path or another owner's screens |
 
-Camera, AR and scan features can be merged with a follow-up for device testing until Tue 21:00. After that, they merge only with a device result in the PR.
+## The comment
 
-## What P5 does not do
+Post one comment per review, in this shape:
 
-- Test your feature on a device for you. Find an iPhone, or ask in the group chat who has one.
-- Fix bugs in your files. P5 only resolves merge conflicts, and tells you what changed.
-- Decide between Figma and the PRD when they disagree. Ask P1 (design) or the group.
+```
+**<Verdict>.** <one line: what you verified and how, e.g. "Builds on iPhone 16 (iOS 18.2); demo path runs through <screen>.">
+
+<only if you changed the branch: what you changed and why>
+
+Open items, due <checkpoint> (new PR):
+1. <item, with file and line where it applies>
+```
+
+## Merging
+
+- Merge only after your human confirms.
+- Use a merge commit (`gh pr merge <N> --merge --match-head-commit <full sha>`), never squash or rebase: stacked branches and the PRs they contain only close as merged with a merge commit.
+- After merging, check whether other open PRs are now fully on `main` (`git cherry origin/main pr<M>` prints only `-` lines). Close those with a comment saying which PR brought them in.
+
+## Merge conflicts
+
+P5 may resolve merge conflicts in any file, and only conflicts.
+
+1. Merge `origin/main` into the author's branch (do not rebase it, do not force-push).
+2. When two owners added separate lines in the same place, keep both. When the conflict needs a choice between two behaviors, stop and ask your human, who asks both owners.
+3. Build. Push to the author's branch with a normal push.
+4. Say in the comment exactly what you changed.

@@ -1,4 +1,4 @@
-<!-- Run every step of Docs/pr-checklist.md first. P5 reviews against Docs/review.md.
+<!-- Fill this from Phase 3 of Docs/agent-workflow.md. P5 reviews against Docs/review.md.
      Fill every section; write "None" where there is nothing. -->
 
 ## Task
@@ -19,7 +19,7 @@
 ```
 ```
 
-- Warnings in my files: <!-- None, or list them -->
+- New warnings vs the baseline from `main`: <!-- None, or list them -->
 - Simulator: <!-- e.g. iPhone 16, iOS 18.2 -->
 - Device: <!-- model and iOS version, or "Not tested on a device" -->
 - Reached my screens in the running app from Home: <!-- yes, and the taps that get there -->
@@ -27,7 +27,7 @@
 
 ## Screens vs Figma
 
-<!-- One row per screen. Screenshots live in Docs/evidence/<TASK-ID>/ (see Docs/pr-checklist.md step 5). -->
+<!-- One row per screen. Screenshots live in Docs/evidence/<TASK-ID>/ (Docs/agent-workflow.md Phase 3 step 5). -->
 
 | Figma frame | This PR |
 |---|---|

@@ -32,7 +32,7 @@ One card per agent session. Paste the card into a fresh session together with `A
 | [P4-06](P4-06.md) | Light check | P4 | Wed 13:00 | To do · Should |
 | [P4-07](P4-07.md) | Outdoor mode: sun position and direction | P4 | Wed 18:00 | To do · Should |
 | [P5-01](P5-01.md) | Contract, protocols and mocks | P5 | Mon 11:00 | Scaffolded, needs team review |
-| [P5-02](P5-02.md) | AGENTS.md, PR template, task cards, PR checklist and review standard | P5 | Mon 11:00 | Scaffolded, needs team review |
+| [P5-02](P5-02.md) | AGENTS.md, PR template, task cards, agent workflow and review procedure | P5 | Mon 11:00 | Scaffolded, needs team review |
 | [P5-03](P5-03.md) | Project store and progress | P5 | Tue 21:00 | To do |
 | [P5-04](P5-04.md) | Take review and scoring | P5 | Tue 21:00 | To do |
 | [P5-05](P5-05.md) | Auto edit | P5 | Wed 13:00 | To do |

@@ -2,6 +2,12 @@
 
 Rules for every coding agent (Claude Code, Codex, Cursor, Copilot or any other) working in this repo. Read this file in full before you touch anything, then read your task card in `Docs/tasks/`.
 
+## Every session: follow `Docs/agent-workflow.md`
+
+Before you write any code, open `Docs/agent-workflow.md` and work through it phase by phase: start from the latest `main`, check that `main` builds, check your inputs exist, list the files you will touch, and tell your human your plan. Then code, verify in the running app, and open the PR with the results. Its "Stop and ask your human" list overrides anything that would let you work around a problem.
+
+If you are reviewing or merging a PR for P5, follow `Docs/review.md` instead.
+
 ## What we are building
 
 mimicam is a native iPhone app: paste or upload a reference video, get it split into shots with a 3D shooting plan for each, scan your own room, check your gear, follow an AR guide to record each shot, then get an automatic edit that follows the original cuts. Tagline: "See it. Mimic it."
@@ -74,16 +80,16 @@ Frames are 393 x 852 pt. Compare against the iPhone 16 simulator, which has the 
 1. One task per agent session. Start a fresh session for the next task so context stays clean.
 2. Branch from `main`: `p<person>/<task-id>-<short-name>`, for example `p3/P3-02-view-presets`.
 3. Small commits with clear messages that start with the task ID: `P3-02: animate camera between view presets`.
-4. Before you open a PR, run every step of `Docs/pr-checklist.md` and paste the results into the PR. This is not optional: P5 sends back a PR without them before reading its code.
+4. Before you open a PR, finish Phase 3 of `Docs/agent-workflow.md` and put the results in the PR. This is not optional: P5 sends back a PR without them before reading its code.
 5. Open a PR into `main` using the template. P5 reviews against `Docs/review.md` and merges at the checkpoints: Mon 21:00, Tue 13:00, Tue 21:00, Wed 13:00. Code freeze Wed 18:00.
 6. Contract changes after Monday 11:00: post in the group chat, P5 updates the models and mocks, everyone pulls.
 
 ## Done means
 
-All of these, checked by you, not assumed. `Docs/pr-checklist.md` has the commands.
+All of these, checked by you, not assumed. `Docs/agent-workflow.md` has the commands.
 
 - Rebased on the latest `main`; the PR contains only your task's commits.
-- The app builds for the simulator with no new warnings in your files.
+- The app builds for the simulator with no warnings beyond the baseline you saved from `main`.
 - Your screens are reachable in the running app from Home, not only in `#Preview`, and the screens next to them still work.
 - Every acceptance check on your task card passes, and the PR says how each was checked. Camera, AR, scan, recording, location and Photos checks count only on a real iPhone; the simulator cannot run them.
 - The PR has a screenshot of each screen next to its Figma frame.
