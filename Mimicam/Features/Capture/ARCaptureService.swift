@@ -30,7 +30,8 @@ struct PoseReading: Equatable {
 }
 
 @Observable
-final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
+// @unchecked: mutable state is confined to `queue` (see below); UI state is set on main.
+final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unchecked Sendable {
     static let shared = ARCaptureService()
     static var isSupported: Bool { ARWorldTrackingConfiguration.isSupported }
 
@@ -39,8 +40,29 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
     private(set) var light: LightReading?
     private(set) var match: Double = 0
     private(set) var isOutdoor = false
+    /// Plan-to-world transform: the contract's origin (table top center, x along the
+    /// table's long side, +z toward the plan's camera side) placed in the AR world.
+    private(set) var planFrame: simd_float4x4?
+    /// Floor height in plan coordinates (negative: below the table top).
+    private(set) var floorOffset: Float = -0.75
+    /// The room scan this session is using, if any (see SceneLink).
+    private(set) var sceneLink: SceneLink?
+    /// Where the session is with the room scan.
+    private(set) var sceneState: SceneState = .none
+    /// Digital zoom the plan's lens needs on this phone's camera (1 = none).
+    private(set) var lensZoom: Double = 1
 
-    let session = ARSession()
+    enum SceneState: Equatable {
+        /// No scan, or the scan could not be found again: plane detection only.
+        case none
+        /// Looking for the scanned room in the camera view.
+        case relocalizing
+        /// The plan frame, floor and walls come from the scan.
+        case linked
+    }
+
+    /// Replaced by a fresh session for every room scan (see newScanSession).
+    private(set) var session = ARSession()
 
     // Everything below is touched only on `queue`, the session's delegate queue.
     private let queue = DispatchQueue(label: "mimicam.capture.session")
@@ -63,32 +85,134 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
     @ObservationIgnored private var headingCos = Smoother()
     @ObservationIgnored private var lumens = Smoother()
     @ObservationIgnored private var kelvin = Smoother()
+    /// Which way round the table is: chosen once per table so the frame never flips.
+    @ObservationIgnored private var frameTableID: UUID?
+    @ObservationIgnored private var frameFlip: Float = 0
+    /// Without a table: a frame placed once in front of the user.
+    @ObservationIgnored private var fallbackFrame: simd_float4x4?
+    /// The plan camera's horizontal direction from the subject, for choosing the table's way round.
+    @ObservationIgnored private var planCameraDirection = SIMD2<Float>(0, 1)
+    /// Using the room scan: its origin anchor gives the plan frame.
+    @ObservationIgnored private var sceneActive = false
+    @ObservationIgnored private var sceneFloor: Float = -0.75
+    @ObservationIgnored private var sceneHasTable = true
+    @ObservationIgnored private var sceneStarted: TimeInterval?
+    @ObservationIgnored private var sceneGaveUp = false
+    @ObservationIgnored private var lastSceneState: SceneState = .none
+    /// The plan's lens (35 mm equivalent), for the digital zoom.
+    @ObservationIgnored private var targetLensMM: Double?
+    @ObservationIgnored private var zoomOnQueue: Double = 1
+    /// The floor and walls of the room scanned in this session (main thread). Nil when
+    /// the session's world is not the scan's (no scan yet, outdoors, plane fallback).
+    @ObservationIgnored private var scanLink: SceneLink?
+    /// Bumped on every start and stop, so late callbacks cannot act on a newer run.
+    @ObservationIgnored private var runGeneration = 0
+    /// Seconds to find the scanned room before falling back to plane detection.
+    private let relocalizeTimeout: TimeInterval = 12
 
     // MARK: Session
 
     func start(outdoor: Bool) {
         isOutdoor = outdoor
+        let configuration = Self.configuration(outdoor: outdoor)
+        runGeneration += 1
+        // Indoors right after a room scan, carry on in the scan's world. Every visit
+        // to a room starts with a scan, so there is no saved map to reload.
+        let link = outdoor ? nil : scanLink
+        if link == nil { scanLink = nil }
+        sceneLink = link
+        sceneState = link == nil ? .none : .relocalizing
+        queue.async {
+            self.outdoorOnQueue = outdoor
+            self.resetReadings()
+            self.sceneActive = link != nil
+            self.sceneFloor = link?.floorY ?? -0.75
+            self.sceneHasTable = link?.hasTable ?? true
+            self.sceneStarted = nil
+            self.sceneGaveUp = false
+            self.lastSceneState = link == nil ? .none : .relocalizing
+        }
+        session.delegate = self
+        session.delegateQueue = queue
+        if link != nil {
+            // Backstop in case no frames arrive to run the frame-based timeout.
+            let generation = runGeneration
+            DispatchQueue.main.asyncAfter(deadline: .now() + relocalizeTimeout + 3) {
+                guard self.runGeneration == generation, self.sceneState == .relocalizing else { return }
+                self.queue.async { self.sceneGaveUp = true }
+                self.dropScene()
+            }
+            session.run(configuration, options: [])
+        } else {
+            session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+        }
+    }
+
+    /// A fresh ARSession for a room scan. RoomPlan scans in it and leaves it running,
+    /// and Capture then carries on in the same world (see linkScan).
+    func newScanSession() -> ARSession {
+        runGeneration += 1
+        session.pause()
+        scanLink = nil
+        sceneLink = nil
+        sceneState = .none
+        pose = nil
+        session = ARSession()
+        return session
+    }
+
+    /// Forget the scanned room (plane fallback, outdoors).
+    func forgetScan() {
+        scanLink = nil
+    }
+
+    private static func configuration(outdoor: Bool) -> ARWorldTrackingConfiguration {
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = [.horizontal]
         configuration.isLightEstimationEnabled = true
         configuration.providesAudioData = true
         configuration.worldAlignment = outdoor ? .gravityAndHeading : .gravity
-        queue.async {
-            self.outdoorOnQueue = outdoor
-            self.resetReadings()
+        return configuration
+    }
+
+    /// After a room scan in this session: anchor the plan's origin where the scan put
+    /// it. The session keeps running for Capture.
+    func linkScan(planFrame: simd_float4x4, link: SceneLink) {
+        for anchor in session.currentFrame?.anchors ?? [] where anchor.name == SceneLinkStore.anchorName {
+            session.remove(anchor: anchor)
         }
-        session.delegate = self
-        session.delegateQueue = queue
+        session.add(anchor: ARAnchor(name: SceneLinkStore.anchorName, transform: planFrame))
+        scanLink = link
+    }
+
+    /// The plan's lens, so takes and the preview are cropped to its field of view.
+    func setLens(mm: Int?) {
+        queue.async { self.targetLensMM = mm.map(Double.init) }
+    }
+
+    /// The scan could not be found again: start over with plane detection.
+    private func dropScene() {
+        sceneState = .none
+        let configuration = Self.configuration(outdoor: false)
+        queue.async {
+            self.resetReadings()
+            self.sceneActive = false
+            self.lastSceneState = .none
+        }
+        scanLink = nil
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     }
 
     func stop() {
+        runGeneration += 1
         session.pause()
         pose = nil
     }
 
     private func resetReadings() {
         planes = [:]
+        frameTableID = nil
+        fallbackFrame = nil
         lastFrameTime = nil
         height = Smoother()
         tilt = Smoother()
@@ -107,6 +231,10 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
         return AsyncStream { continuation in
             queue.async {
                 self.target = target
+                let flat = SIMD2(Float(target.position.x), Float(target.position.z))
+                self.planCameraDirection = simd_length(flat) > 0.05 ? simd_normalize(flat) : SIMD2(0, 1)
+                self.frameTableID = nil
+                self.fallbackFrame = nil
                 self.currentMatch = 0
                 self.continuations[id] = continuation
             }
@@ -150,7 +278,7 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        recorder.append(frame: frame)
+        recorder.append(frame: frame, zoom: zoomOnQueue)
         let now = frame.timestamp
         let dt = lastFrameTime.map { now - $0 } ?? 0
         lastFrameTime = now
@@ -158,8 +286,46 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
         updateLight(frame, dt: dt)
         scoreMatchIfDue(frame, now: now)
 
-        guard case .normal = frame.camera.trackingState, let table = tableEstimate() else { return }
         let transform = frame.camera.transform
+        updateZoom(frame)
+        var tracking = false
+        if case .normal = frame.camera.trackingState { tracking = true }
+
+        // The room scan's origin anchor, once the session has found the scanned room.
+        var sceneFrame: simd_float4x4?
+        if sceneActive {
+            sceneFrame = frame.anchors.first { $0.name == SceneLinkStore.anchorName }?.transform
+            if sceneStarted == nil { sceneStarted = now }
+            let state: SceneState = tracking && sceneFrame != nil ? .linked : .relocalizing
+            if state != lastSceneState {
+                lastSceneState = state
+                DispatchQueue.main.async { self.sceneState = state }
+            }
+            if state == .relocalizing, !sceneGaveUp, let started = sceneStarted, now - started > relocalizeTimeout {
+                sceneGaveUp = true
+                DispatchQueue.main.async { self.dropScene() }
+                return
+            }
+        }
+
+        guard tracking else { return }
+        let table: TableEstimate
+        let planFrameNow: simd_float4x4
+        let floorNow: Float
+        if let sceneFrame {
+            let c = sceneFrame.columns.3
+            table = TableEstimate(y: Double(c.y), center: SIMD3(Double(c.x), Double(c.y), Double(c.z)),
+                                  size: nil, found: sceneHasTable)
+            planFrameNow = sceneFrame
+            floorNow = sceneFloor
+        } else if sceneActive {
+            return
+        } else {
+            guard let estimate = tableEstimate(cameraY: Double(transform.columns.3.y)) else { return }
+            table = estimate
+            planFrameNow = updatePlanFrame(table: estimate, camera: transform)
+            floorNow = Float(estimate.floorY - estimate.y)
+        }
         let position = SIMD3<Double>(Double(transform.columns.3.x), Double(transform.columns.3.y), Double(transform.columns.3.z))
         let forward = -SIMD3<Double>(Double(transform.columns.2.x), Double(transform.columns.2.y), Double(transform.columns.2.z))
 
@@ -192,6 +358,8 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
         }
         let lightNow = lumens.value.flatMap { l in kelvin.value.map { LightReading(lumens: l, kelvin: $0) } }
         DispatchQueue.main.async {
+            self.planFrame = planFrameNow
+            self.floorOffset = floorNow
             self.pose = reading
             self.light = lightNow
             self.match = matchNow
@@ -199,6 +367,24 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
     }
 
     // MARK: Readings
+
+    /// Digital zoom = plan lens / this camera's 35 mm equivalent focal length, 1x to 3x.
+    /// Fixed while a take records so the framing does not jump.
+    private func updateZoom(_ frame: ARFrame) {
+        guard !recorder.isRecording else { return }
+        var zoom = 1.0
+        if let lens = targetLensMM {
+            let size = frame.camera.imageResolution
+            let diagonal = hypot(Double(size.width), Double(size.height))
+            let focal = Double(frame.camera.intrinsics.columns.0.x)
+            // 43.27 mm is the diagonal of a 36 x 24 mm frame.
+            let equivalent = focal / diagonal * 43.27
+            if equivalent > 1 { zoom = min(3, max(1, lens / equivalent)) }
+        }
+        guard abs(zoom - zoomOnQueue) > 0.01 else { return }
+        zoomOnQueue = zoom
+        DispatchQueue.main.async { self.lensZoom = zoom }
+    }
 
     private func updateLight(_ frame: ARFrame, dt: Double) {
         guard let estimate = frame.lightEstimate else { return }
@@ -229,9 +415,62 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
         var center: SIMD3<Double>?
         var size: Vec3?
         var found: Bool
+        var floorY: Double = 0
+        var anchor: ARPlaneAnchor?
     }
 
-    private func tableEstimate() -> TableEstimate? {
+    /// The contract's frame in the world. With a table: its center, x along its long
+    /// side, turned whichever way puts the plan's camera on the user's side. Without
+    /// one: 1 m in front of the user at table height (0.75 m), facing them.
+    private func updatePlanFrame(table: TableEstimate, camera: simd_float4x4) -> simd_float4x4 {
+        let user = SIMD3<Float>(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+        if let anchor = table.anchor, let c = table.center {
+            let center = SIMD3<Float>(Float(c.x), Float(c.y), Float(c.z))
+            let local = simd_float4x4(simd_quatf(angle: anchor.planeExtent.rotationOnYAxis, axis: SIMD3(0, 1, 0)))
+            let world = anchor.transform * local
+            var x = SIMD3<Float>(world.columns.0.x, 0, world.columns.0.z)
+            if anchor.planeExtent.height > anchor.planeExtent.width {
+                x = SIMD3<Float>(world.columns.2.x, 0, world.columns.2.z)
+            }
+            let yaw = atan2(-x.z, x.x)
+            if frameTableID != anchor.identifier {
+                frameTableID = anchor.identifier
+                // Pick the way round that puts the plan's camera nearer the user.
+                func cameraSpot(_ flip: Float) -> SIMD2<Float> {
+                    let r = simd_quatf(angle: yaw + flip, axis: SIMD3(0, 1, 0))
+                    let p = center + r.act(SIMD3(planCameraDirection.x, 0, planCameraDirection.y))
+                    return SIMD2(p.x, p.z)
+                }
+                let me = SIMD2(user.x, user.z)
+                frameFlip = simd_distance(cameraSpot(0), me) <= simd_distance(cameraSpot(.pi), me) ? 0 : .pi
+            }
+            var frame = simd_float4x4(simd_quatf(angle: yaw + frameFlip, axis: SIMD3(0, 1, 0)))
+            frame.columns.3 = SIMD4(center, 1)
+            return frame
+        }
+        if var frame = fallbackFrame {
+            frame.columns.3.y = Float(table.y)
+            return frame
+        }
+        var forward = SIMD3<Float>(-camera.columns.2.x, 0, -camera.columns.2.z)
+        forward = simd_length(forward) > 0.1 ? simd_normalize(forward) : SIMD3(0, 0, -1)
+        let origin = SIMD3<Float>(user.x + forward.x, Float(table.y), user.z + forward.z)
+        // Turn the frame so the plan's camera direction points back at the user.
+        let toUser = -forward
+        let wanted = atan2(toUser.x, toUser.z)
+        let have = atan2(planCameraDirection.x, planCameraDirection.y)
+        var frame = simd_float4x4(simd_quatf(angle: wanted - have, axis: SIMD3(0, 1, 0)))
+        frame.columns.3 = SIMD4(origin, 1)
+        fallbackFrame = frame
+        return frame
+    }
+
+
+    /// The table and the floor from the horizontal planes ARKit has found. The phone is
+    /// usually pointed at the table and may never see the floor, so the lowest plane only
+    /// counts as the floor when it is well below the phone (more than 1 m); otherwise
+    /// the floor is assumed to be 0.75 m under the table.
+    private func tableEstimate(cameraY: Double) -> TableEstimate? {
         let horizontal = Array(planes.values)
         guard !horizontal.isEmpty else { return nil }
 
@@ -240,11 +479,17 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
             return SIMD3<Double>(Double(p.x), Double(p.y), Double(p.z))
         }
         func area(_ plane: ARPlaneAnchor) -> Float { plane.planeExtent.width * plane.planeExtent.height }
+        func isFloor(_ plane: ARPlaneAnchor) -> Bool {
+            if ARPlaneAnchor.isClassificationSupported, case .floor = plane.classification { return true }
+            return cameraY - center(plane).y > 1.0
+        }
+
+        let floorY: Double? = horizontal.filter(isFloor).map { center($0).y }.min()
         func estimate(_ plane: ARPlaneAnchor) -> TableEstimate {
             let c = center(plane)
             return TableEstimate(y: c.y, center: c,
                                  size: Vec3(x: Double(plane.planeExtent.width), y: 0.03, z: Double(plane.planeExtent.height)),
-                                 found: true)
+                                 found: true, floorY: floorY ?? c.y - 0.75, anchor: plane)
         }
 
         if ARPlaneAnchor.isClassificationSupported {
@@ -254,10 +499,15 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate {
             }
             if let table = tables.max(by: { area($0) < area($1) }) { return estimate(table) }
         }
-        let floorY = horizontal.map { center($0).y }.min() ?? 0
-        let raised = horizontal.filter { center($0).y - floorY > 0.4 }
+        // A raised surface: above the floor if we know it, else within reach below the phone.
+        let raised = horizontal.filter { plane in
+            let y = center(plane).y
+            if let floorY { return y - floorY > 0.4 && cameraY - y > 0.1 }
+            return !isFloor(plane) && cameraY - y > 0.1
+        }
         if let table = raised.max(by: { area($0) < area($1) }) { return estimate(table) }
-        return TableEstimate(y: floorY + 0.75, center: nil, size: nil, found: false)
+        let floor = floorY ?? cameraY - 1.4
+        return TableEstimate(y: floor + 0.75, center: nil, size: nil, found: false, floorY: floor)
     }
 }
 

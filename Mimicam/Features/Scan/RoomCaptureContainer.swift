@@ -27,9 +27,16 @@ final class RoomCaptureController: NSObject, RoomCaptureViewDelegate {
     /// Called on the main thread with the processed room (nil on failure) and the light at the end.
     var onResult: ((CapturedRoom?, LightReading?) -> Void)?
     private var lastLight: LightReading?
+    private var isRunning = false
 
-    override init() {
-        captureView = RoomCaptureView(frame: .zero)
+    /// With `session`, RoomPlan scans in that ARSession and leaves it running when the
+    /// scan ends, so the capture guide can reuse the scan's world (see SceneLink).
+    init(session: ARSession? = nil) {
+        if let session {
+            captureView = RoomCaptureView(frame: .zero, arSession: session)
+        } else {
+            captureView = RoomCaptureView(frame: .zero)
+        }
         super.init()
         captureView.delegate = self
     }
@@ -45,6 +52,7 @@ final class RoomCaptureController: NSObject, RoomCaptureViewDelegate {
     func encode(with coder: NSCoder) {}
 
     func start() {
+        isRunning = true
         captureView.captureSession.run(configuration: RoomCaptureSession.Configuration())
     }
 
@@ -54,23 +62,46 @@ final class RoomCaptureController: NSObject, RoomCaptureViewDelegate {
             lastLight = LightReading(lumens: Double(estimate.ambientIntensity),
                                      kelvin: Double(estimate.ambientColorTemperature))
         }
-        captureView.captureSession.stop()
+        isRunning = false
+        captureView.captureSession.stop(pauseARSession: false)
     }
 
+    /// Stops a scan still in progress. After `finish` the AR session belongs to Capture,
+    /// so this must not stop it again (that froze the capture preview before).
     func cancel() {
         onResult = nil
+        guard isRunning else { return }
+        isRunning = false
         captureView.captureSession.stop()
     }
 
     // MARK: RoomCaptureViewDelegate
 
+    /// Builds the room ourselves with RoomBuilder instead of waiting for the view's own
+    /// result presentation, which never finished on device once Done was tapped.
     func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool {
-        true
+        guard error == nil else {
+            deliver(nil)
+            return false
+        }
+        Task {
+            let room = try? await RoomBuilder(options: [.beautifyObjects]).capturedRoom(from: roomDataForProcessing)
+            await MainActor.run { self.deliver(room) }
+        }
+        return false
     }
 
     func captureView(didPresent processedResult: CapturedRoom, error: Error?) {
-        let callback = onResult
-        onResult = nil
-        callback?(error == nil ? processedResult : nil, lastLight)
+        deliver(error == nil ? processedResult : nil)
+    }
+
+    /// Calls `onResult` once, on the main thread.
+    private func deliver(_ room: CapturedRoom?) {
+        let send = { [self] in
+            let callback = onResult
+            onResult = nil
+            callback?(room, lastLight)
+        }
+        if Thread.isMainThread { send() } else { DispatchQueue.main.async(execute: send) }
     }
 }

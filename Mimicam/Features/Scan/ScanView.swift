@@ -65,9 +65,13 @@ struct ScanView: View {
             case .checkingLight:
                 cameraStage(pill: "Hold the phone up where you'll shoot", canFinish: false) {}
             case .processing:
-                // DESIGN-GAP: no frame while RoomPlan builds the model.
+                // DESIGN-GAP: no frame while RoomPlan builds the model. The capture view
+                // stays on screen underneath so RoomPlan can finish.
                 ZStack {
-                    DS.Palette.night.ignoresSafeArea()
+                    if let roomCapture {
+                        RoomCaptureContainer(controller: roomCapture).ignoresSafeArea()
+                    }
+                    DS.Palette.night.opacity(0.6).ignoresSafeArea()
                     ProgressView().tint(DS.Palette.paper)
                 }
             case .summary:
@@ -87,7 +91,12 @@ struct ScanView: View {
         }
         .onDisappear {
             roomCapture?.cancel()
-            live?.stop()
+            // Only stop the shared AR session if this screen is using it. Pushing Capture
+            // runs Capture's onAppear (which starts the session) before this onDisappear,
+            // so an unconditional stop froze the capture preview.
+            if stage == .planeFallback || stage == .checkingLight {
+                live?.stop()
+            }
         }
     }
 
@@ -108,7 +117,9 @@ struct ScanView: View {
                 Button(place == .indoors ? "Start scan" : "Check light") { start() }
                     .buttonStyle(MimicamButtonStyle(kind: .primary))
                     .padding(.top, DS.Spacing.xs)
-                if place == .indoors, savedRoom != nil {
+                // Every visit to a room starts with a scan on LiDAR phones, so the AR
+                // guide knows where the table and walls are (deviation from 193:2196).
+                if place == .indoors, savedRoom != nil, !services.roomScanner.supportsLiDAR {
                     Button("Use saved space") { useSaved() }
                         .font(DS.Typography.action)
                         .foregroundStyle(DS.Palette.ink)
@@ -201,14 +212,21 @@ struct ScanView: View {
         }
         outdoor.reset()
         if services.roomScanner.supportsLiDAR {
-            let controller = RoomCaptureController()
+            let controller = RoomCaptureController(session: live?.newScanSession())
             controller.onResult = { captured, endLight in
+                if let captured, let live {
+                    // The capture guide reuses this scan's world (SceneLink).
+                    live.linkScan(planFrame: RoomScanConverter.planFrame(captured), link: RoomScanConverter.link(captured))
+                } else {
+                    live?.stop()
+                }
                 let scan = captured.map(RoomScanConverter.convert)
                 Task { await finish(room: scan ?? savedRoom ?? MockData.room, light: endLight, save: scan != nil) }
             }
             roomCapture = controller
             stage = .roomPlan
         } else if let live {
+            live.forgetScan()
             live.start(outdoor: false)
             stage = .planeFallback
         } else {
