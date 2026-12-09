@@ -38,6 +38,14 @@ struct Services {
         s.planAdapter = GeminiPlanAdapter()
         // P5-03: projects are saved on the device, in DemoMode too.
         s.store = LiveProjectStore.shared
+        // P4: live AR capture on devices that support it; the simulator keeps the mock.
+        #if !targetEnvironment(simulator)
+        if ARCaptureService.isSupported {
+            s.capture = ARCaptureService.shared
+        }
+        #endif
+        // P4: LiDAR check and the saved space.
+        s.roomScanner = LiveRoomScanner()
         return s
     }
 }
