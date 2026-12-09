@@ -1,0 +1,158 @@
+// Builds the user's version and saves it to Photos.
+// Owner: P5. Task cards: Docs/tasks/P5-05.md (build), P5-06.md (export)
+//
+// The edit follows the reference's cut points: each shot plays for exactly its length
+// in the original, from the kept take when there is one, and from the original clip
+// otherwise. Every piece is first rendered to the same portrait size, so clips from
+// different phones and orientations line up, then the pieces are joined in shot order
+// under the original's sound.
+
+import AVFoundation
+import CoreImage
+import Photos
+
+final class LiveEditService: EditService {
+    /// Portrait 1080p, the size of a phone video and of the Figma player.
+    static let renderSize = CGSize(width: 1080, height: 1920)
+
+    enum EditError: Error {
+        case nothingToEdit
+        case exportFailed
+        case photosAccessDenied
+    }
+
+    func build(project: Project) async throws -> URL {
+        let reference = project.referenceVideoPath.map { URL(fileURLWithPath: $0) }
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        let folder = try Self.workFolder(for: project.id)
+
+        var pieces: [URL] = []
+        for shot in project.analysis.shots {
+            if let take = Self.keptTake(for: shot, in: project) {
+                let url = URL(fileURLWithPath: take.videoPath)
+                let length = min(shot.duration, await Self.duration(of: url))
+                if length > 0 {
+                    pieces.append(try await Self.renderPiece(of: url, from: 0, length: length,
+                                                             to: folder.appendingPathComponent("\(shot.index)-take.mp4")))
+                }
+                // A take shorter than its shot: the original fills the rest, so the cuts stay put.
+                if let reference, shot.duration - length > 0.05 {
+                    pieces.append(try await Self.renderPiece(of: reference, from: shot.start + length,
+                                                             length: shot.duration - length,
+                                                             to: folder.appendingPathComponent("\(shot.index)-rest.mp4")))
+                }
+            } else if let reference {
+                pieces.append(try await Self.renderPiece(of: reference, from: shot.start, length: shot.duration,
+                                                         to: folder.appendingPathComponent("\(shot.index)-original.mp4")))
+            }
+            // DESIGN-GAP: no take and no reference video (the demo video is not bundled yet):
+            // the shot is left out rather than shown as black.
+        }
+        guard !pieces.isEmpty else { throw EditError.nothingToEdit }
+        return try await Self.join(pieces, sound: reference,
+                                   to: folder.appendingPathComponent("edit-\(Int(Date().timeIntervalSince1970)).mp4"))
+    }
+
+    func exportToPhotos(_ url: URL) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { throw EditError.photosAccessDenied }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.creationRequestForAssetFromVideo(atFileURL: url)
+        }
+    }
+
+    // MARK: Pieces
+
+    static func keptTake(for shot: Shot, in project: Project) -> Take? {
+        project.takes.last { $0.shotID == shot.id && $0.isKept }
+    }
+
+    static func duration(of url: URL) async -> Double {
+        let seconds = (try? await AVURLAsset(url: url).load(.duration))?.seconds ?? 0
+        return seconds.isFinite ? max(0, seconds) : 0
+    }
+
+    /// One shot's clip, scaled to fill `renderSize` (cropping the edges), without sound.
+    static func renderPiece(of source: URL, from start: Double, length: Double, to output: URL) async throws -> URL {
+        let asset = AVURLAsset(url: source)
+        let size = renderSize
+        let composition = try await AVMutableVideoComposition.videoComposition(with: asset) { request in
+            let image = request.sourceImage
+            let extent = image.extent
+            let scale = max(size.width / extent.width, size.height / extent.height)
+            let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            let dx = (size.width - scaled.extent.width) / 2 - scaled.extent.minX
+            let dy = (size.height - scaled.extent.height) / 2 - scaled.extent.minY
+            let filled = scaled.transformed(by: CGAffineTransform(translationX: dx, y: dy))
+                .cropped(to: CGRect(origin: .zero, size: size))
+            request.finish(with: filled, context: nil)
+        }
+        composition.renderSize = size
+        composition.frameDuration = CMTime(value: 1, timescale: 30)
+
+        let range = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
+                                duration: CMTime(seconds: length, preferredTimescale: 600))
+        return try await export(asset, videoComposition: composition, timeRange: range, withSound: false, to: output)
+    }
+
+    /// Joins the pieces in order; the original's sound runs underneath for the same length.
+    static func join(_ pieces: [URL], sound: URL?, to output: URL) async throws -> URL {
+        let composition = AVMutableComposition()
+        guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { throw EditError.exportFailed }
+        // The source assets must outlive the export: a composition only points into them.
+        var sources: [AVURLAsset] = []
+        var cursor = CMTime.zero
+        for piece in pieces {
+            let asset = AVURLAsset(url: piece)
+            sources.append(asset)
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else { continue }
+            let length = try await asset.load(.duration)
+            try video.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: track, at: cursor)
+            cursor = cursor + length
+        }
+        if let sound {
+            let asset = AVURLAsset(url: sound)
+            sources.append(asset)
+            if let track = try? await asset.loadTracks(withMediaType: .audio).first,
+               let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                let available = try await asset.load(.duration)
+                do {
+                    try audio.insertTimeRange(CMTimeRange(start: .zero, duration: CMTimeMinimum(cursor, available)),
+                                              of: track, at: .zero)
+                } catch {
+                    composition.removeTrack(audio)
+                }
+            }
+        }
+        let url = try await export(composition, videoComposition: nil, timeRange: nil, withSound: true, to: output)
+        withExtendedLifetime(sources) {}
+        return url
+    }
+
+    static func export(_ asset: AVAsset, videoComposition: AVVideoComposition?, timeRange: CMTimeRange?,
+                       withSound: Bool, to output: URL) async throws -> URL {
+        try? FileManager.default.removeItem(at: output)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality)
+        else { throw EditError.exportFailed }
+        session.videoComposition = videoComposition
+        if let timeRange { session.timeRange = timeRange }
+        if !withSound { session.audioMix = nil }
+        if #available(iOS 18, *) {
+            try await session.export(to: output, as: .mp4)
+        } else {
+            session.outputURL = output
+            session.outputFileType = .mp4
+            await session.export()
+            guard session.status == .completed else { throw session.error ?? EditError.exportFailed }
+        }
+        return output
+    }
+
+    static func workFolder(for projectID: UUID) throws -> URL {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("edits/\(projectID.uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+}

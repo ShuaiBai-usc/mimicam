@@ -38,6 +38,10 @@ struct Services {
         s.planAdapter = GeminiPlanAdapter()
         // P5-03: projects are saved on the device, in DemoMode too.
         s.store = LiveProjectStore.shared
+        // P5-04: takes scored against the reference with Vision.
+        s.scoring = LiveScoringService()
+        // P5-05 / P5-06: the edit is built on the device and saved to Photos.
+        s.edit = LiveEditService()
         // P4: live AR capture on devices that support it; the simulator keeps the mock.
         #if !targetEnvironment(simulator)
         if ARCaptureService.isSupported {

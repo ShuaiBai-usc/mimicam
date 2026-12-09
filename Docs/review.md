@@ -74,7 +74,7 @@ Open items, due <checkpoint> (new PR):
 - Merge only after your human confirms.
 - Use a merge commit (`gh pr merge <N> --merge --match-head-commit <full sha>`), never squash or rebase: stacked branches and the PRs they contain only close as merged with a merge commit.
 - Exception: squash (`--squash`) a PR that no other open PR contains (`git merge-base --is-ancestor pr<N> pr<M>` is false for every open M) when its branch has commits that should not reach `main`'s history, such as a file added and then removed.
-- After merging, set the task's status in `Docs/tasks/README.md` to `Merged (#N)` in your next docs PR.
+- After merging, in your next PR: set the task's status to `Merged (#N)` in `Docs/tasks/README.md` and on the card, and list anything still open under `## Open items` on the card, so the owner's agent picks it up in its next session.
 - After merging, check whether other open PRs are now fully on `main` (`git cherry origin/main pr<M>` prints only `-` lines). Close those with a comment saying which PR brought them in.
 
 ## Merge conflicts

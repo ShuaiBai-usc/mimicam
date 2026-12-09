@@ -16,7 +16,7 @@ Do not work around any of these. In Phase 1, finish the remaining Phase 1 checks
 
 ## Phase 1 · Before you write any code
 
-1. **Read.** `AGENTS.md` in full, your task card, and `Docs/contract.md` if your task touches models or services.
+1. **Read.** `AGENTS.md` in full, your task card, and `Docs/contract.md` if your task touches models or services. If your card has `## Open items`, those come first: they are what P5 found missing in your merged work.
 
 2. **Start from the latest `main`.**
 
