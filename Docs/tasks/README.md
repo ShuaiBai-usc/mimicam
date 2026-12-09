@@ -24,13 +24,13 @@ One card per agent session. Paste the card into a fresh session together with `A
 | [P3-04](P3-04.md) | Gear check | P3 | Tue 21:00 | Merged (#14) |
 | [P3-05](P3-05.md) | Long-press remove | P3 | Wed 13:00 | Merged (#14) |
 | [P3-06](P3-06.md) | Move playback and window | P3 | Wed 13:00 | Merged (#14) |
-| [P4-01](P4-01.md) | Room scan | P4 | Tue 13:00 | In review (#11, draft) · open items |
-| [P4-02](P4-02.md) | ARKit height and tilt | P4 | Tue 13:00 | In review (#11, draft) |
-| [P4-03](P4-03.md) | Guidance engine and edge glow | P4 | Tue 21:00 | In review (#11, draft) |
-| [P4-04](P4-04.md) | Match % | P4 | Tue 21:00 | In review (#11, draft) |
-| [P4-05](P4-05.md) | Recording, countdown, shot strip | P4 | Wed 13:00 | In review (#11, draft) |
-| [P4-06](P4-06.md) | Light check | P4 | Wed 13:00 | In review (#11, draft) · Should |
-| [P4-07](P4-07.md) | Outdoor mode: sun position and direction | P4 | Wed 18:00 | In review (#11, draft; permission text in #12) · Should |
+| [P4-01](P4-01.md) | Room scan | P4 | Tue 13:00 | Merged (#22) · open items |
+| [P4-02](P4-02.md) | ARKit height and tilt | P4 | Tue 13:00 | Merged (#22) |
+| [P4-03](P4-03.md) | Guidance engine and edge glow | P4 | Tue 21:00 | Merged (#22) |
+| [P4-04](P4-04.md) | Match % | P4 | Tue 21:00 | Merged (#22) |
+| [P4-05](P4-05.md) | Recording, countdown, shot strip | P4 | Wed 13:00 | Merged (#22) |
+| [P4-06](P4-06.md) | Light check | P4 | Wed 13:00 | Merged (#22) · Should |
+| [P4-07](P4-07.md) | Outdoor mode: sun position and direction | P4 | Wed 18:00 | Merged (#22; permission text in #12) · Should |
 | [P5-01](P5-01.md) | Contract, protocols and mocks | P5 | Mon 11:00 | In progress · demo video missing |
 | [P5-02](P5-02.md) | AGENTS.md, PR template, task cards, agent workflow and review procedure | P5 | Mon 11:00 | Merged (#13) |
 | [P5-03](P5-03.md) | Project store and progress | P5 | Tue 21:00 | Merged (#20) |
