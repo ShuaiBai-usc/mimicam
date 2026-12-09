@@ -32,6 +32,8 @@ struct AutoEditView: View {
     /// One frame from the middle of each shot in the built edit, for the timeline.
     @State private var tiles: [UIImage] = []
     @State private var isMeasuring = true
+    /// Size of the built edit; the player takes its shape.
+    @State private var editSize = LiveEditService.defaultRenderSize
 
     private var shots: [Shot] { project?.analysis.shots ?? [] }
 
@@ -68,7 +70,8 @@ struct AutoEditView: View {
         }
         .mimicamSheet(isPresented: $isExportedPresented, height: Layout.exportedSheetHeight) {
             if let exportedURL {
-                ExportedSheet(url: exportedURL, duration: duration) { isExportedPresented = false }
+                ExportedSheet(url: exportedURL, duration: duration,
+                              resolution: "\(Int(min(editSize.width, editSize.height)))p") { isExportedPresented = false }
             }
         }
         .alert("Couldn't save to Photos", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {
@@ -114,7 +117,7 @@ struct AutoEditView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(isPlaying ? "Pause" : "Play")
             }
-            .frame(width: Layout.player.width, height: Layout.player.height)
+            .frame(width: playerSize.width, height: playerSize.height)
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.panel, style: .continuous))
             .padding(.top, DS.Spacing.s)
 
@@ -215,6 +218,13 @@ struct AutoEditView: View {
         .padding(.horizontal, DS.Spacing.screen)
     }
 
+    /// Figma's 9:16 player for a portrait edit; a wider edit uses the screen width at its own shape.
+    private var playerSize: CGSize {
+        guard editSize.width > editSize.height * 0.8 else { return Layout.player }
+        let width = Layout.wideWidth
+        return CGSize(width: width, height: width * editSize.height / editSize.width)
+    }
+
     // MARK: Timing
 
     private func startTime(of index: Int) -> Double {
@@ -260,6 +270,7 @@ struct AutoEditView: View {
             editURL = url
             player.replaceCurrentItem(with: AVPlayerItem(url: url))
             duration = await LiveEditService.duration(of: url)
+            editSize = await LiveEditService.renderSize(for: url)
             observe()
             tiles = await Self.tiles(of: url, shots: project.analysis.shots)
             enhance = await EditEnhance.measure(project: project)
@@ -348,6 +359,7 @@ struct AutoEditView: View {
     // TOKEN-REQUEST (P1): read from 54:671.
     private enum Layout {
         static let player = CGSize(width: 222, height: 394)
+        static let wideWidth: CGFloat = 345
         static let playButton: CGFloat = 52
         static let scrubberHeight: CGFloat = 3
         static let scrubberTouch: CGFloat = 24
@@ -368,7 +380,7 @@ private struct VideoPlayerLayer: UIViewRepresentable {
     func makeUIView(context: Context) -> LayerView {
         let view = LayerView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspectFill
+        view.playerLayer.videoGravity = .resizeAspect
         return view
     }
 

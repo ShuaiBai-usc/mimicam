@@ -58,6 +58,8 @@ struct EnhanceSheet: View {
 struct ExportedSheet: View {
     let url: URL
     let duration: Double
+    /// "1080p": the edit's short side.
+    let resolution: String
     let onDone: () -> Void
 
     var body: some View {
@@ -75,7 +77,7 @@ struct ExportedSheet: View {
                     .font(DS.Typography.title)
                     .tracking(DS.Tracking.sora * 22)
                     .foregroundStyle(DS.Palette.ink)
-                Text("\(AutoEditView.clock(duration)) · 1080p")
+                Text("\(AutoEditView.clock(duration)) · \(resolution)")
                     .font(DS.Typography.subtitle)
                     .foregroundStyle(DS.Palette.mute)
             }
