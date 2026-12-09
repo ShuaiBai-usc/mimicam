@@ -1,18 +1,480 @@
-// Owner: P4. Task card: Docs/tasks/P4-03.md
-// Figma: AR sequence (54:387 → 169:1636)
-// Replace the placeholder with the real screen. Keep the type name: the router uses it.
+// Mimic: the AR guide. A ghost phone stands where the plan's camera is; the user
+// moves the phone onto it until the frames line up. For a moving shot the ghost then
+// plays the move (rehearsal), and during the take it travels the path at the plan's
+// pace for the user to follow. The recording is the clean camera feed.
+// Owner: P4. Task cards: Docs/tasks/P4-03.md, P4-04.md, P4-05.md, P4-06.md, P4-07.md
+// Redesign: see the P4 capture-guide plan (CineCraft-style rehearsal and ghost overlay).
+// Figma: AR sequence (54:387, 169:1376 … 169:1636).
+//
+// DESIGN-GAPs (not in Figma, listed in the PR):
+// - Ghost phone, view frame, floor pin and move path replace the target ring and edge glow.
+// - Screen-edge arrow toward the ghost when it is off screen.
+// - Pill texts: "Find the orange phone", "Walk to the orange phone", "Line up the frames", "Watch the move".
+// - Right toolbar button replays the rehearsal (replaces the 3/10 s timer); no countdown.
+// - Tapping the reference thumbnail plays the reference shot in a sheet.
+// - Scanned walls drawn as faint panels; "Look around your space" while the scanned
+//   room is being found again; a second pill when the shot does not fit the room.
+// - Digital zoom to the plan's lens (preview and take), no control for it.
+//
+// In the simulator and in previews there is no AR: the mock guidance stream drives
+// the pill and the shot's thumbnail stands in for the camera.
 
 import SwiftUI
+import UIKit
 
 struct CaptureView: View {
+    let projectID: UUID
+    let shotID: UUID
+
     @Environment(\.services) private var services
+    @Environment(AppRouter.self) private var router
+    private let outdoor = OutdoorSession.shared
+
+    @State private var project: Project?
+    @State private var activeShotID: UUID?
+    @State private var guidance: Guidance?
+    @State private var phase: Phase = .aligning
+    @State private var errorMessage: String?
+    @State private var guide = GuideModel()
+    @State private var isLocked = false
+    @State private var rehearsedShotID: UUID?
+    @State private var isRehearsing = false
+    @State private var rehearsal: Task<Void, Never>?
+    @State private var lockTimer: Task<Void, Never>?
+    @State private var showReference = false
+
+    enum Phase: Equatable {
+        case aligning
+        case recording(elapsed: Double)
+        case saving
+    }
+
+    init(projectID: UUID = MockData.project.id, shotID: UUID = MockData.analysis.shots.first?.id ?? UUID()) {
+        self.projectID = projectID
+        self.shotID = shotID
+    }
+
+    private var live: ARCaptureService? { services.capture as? ARCaptureService }
+
+    private var shot: Shot? {
+        guard let shots = project?.analysis.shots else { return nil }
+        return shots.first { $0.id == (activeShotID ?? shotID) } ?? shots.first
+    }
+
+    private var isMovingShot: Bool { shot.map { ShotPath.isMoving($0.plan) } ?? false }
 
     var body: some View {
-        PlaceholderScreen(title: "Mimic", task: "P4-03", figmaFrame: "AR sequence (54:387 → 169:1636)")
+        ZStack {
+            cameraLayer
+            if live != nil, guide.hasFrame {
+                ScreenFrame(isLocked: isLocked || (isRecording && guide.isAligned))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+            if phase == .aligning, !isRehearsing, let angle = guide.offscreenAngle {
+                EdgeArrow(angle: angle).ignoresSafeArea().allowsHitTesting(false)
+            }
+            VStack(spacing: 0) {
+                topBar
+                topPill.padding(.top, DS.Spacing.sm)
+                if phase == .aligning, let fitText {
+                    InstructionPill(text: fitText, systemImage: "exclamationmark.triangle.fill")
+                        .padding(.top, DS.Spacing.xs)
+                }
+                Spacer()
+                bottomBar
+            }
+            .padding(.horizontal, DS.Spacing.m)
+        }
+        .background(DS.Palette.night)
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden()
+        .task { await load() }
+        .task(id: guidanceKey) { await runGuidance() }
+        .onAppear { live?.start(outdoor: outdoor.isOutdoor) }
+        .onDisappear {
+            rehearsal?.cancel()
+            lockTimer?.cancel()
+            live?.stop()
+        }
+        .onChange(of: shot?.id) { _, _ in
+            guide.configure(plan: shot?.plan)
+            live?.setLens(mm: shot?.plan.lensMM)
+            stopRehearsal()
+        }
+        .onChange(of: live?.sceneState) { _, state in
+            guide.setScene(state == .linked ? live?.sceneLink : nil)
+        }
+        .onChange(of: live?.planFrame) { _, frame in
+            guide.setFrame(frame, floor: live?.floorOffset ?? -0.75)
+        }
+        .onChange(of: guide.isAligned) { _, aligned in updateLock(aligned) }
+        .sheet(isPresented: $showReference) {
+            if let shot {
+                ReferencePlayer(shot: shot, videoPath: project?.referenceVideoPath)
+                    .padding(DS.Spacing.screen)
+                    .presentationDetents([.medium])
+            }
+        }
+        .alert("Couldn't save the take", isPresented: Binding(get: { errorMessage != nil },
+                                                             set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    // MARK: Layers
+
+    @ViewBuilder
+    private var cameraLayer: some View {
+        if let live {
+            // Digital zoom only while a take records; lining up uses the full view.
+            GuideARView(session: live.session, model: guide)
+                .scaleEffect(previewZoom)
+                .clipped()
+                .ignoresSafeArea()
+                .onChange(of: previewZoom) { _, zoom in guide.setZoom(zoom) }
+        } else {
+            ShotThumbnail(path: shot?.thumbnailPath)
+                .ignoresSafeArea()
+                .overlay(DS.Palette.scrimSoft.ignoresSafeArea())
+        }
+    }
+
+    private var topBar: some View {
+        HStack(spacing: DS.Spacing.s) {
+            Button {
+                if !router.path.isEmpty { router.path.removeLast() }
+            } label: {
+                Image("icon-x")
+                    .renderingMode(.template)
+                    .resizable()
+                    .frame(width: DS.Size.iconSmall, height: DS.Size.iconSmall)
+                    .foregroundStyle(DS.Palette.paper)
+                    .frame(width: CaptureLayout.closeButton, height: CaptureLayout.closeButton)
+                    .background(DS.Palette.scrim, in: Circle())
+            }
+            .accessibilityLabel("Close")
+            if let shots = project?.analysis.shots {
+                ShotStrip(shots: shots, currentID: shot?.id, filmedIDs: filmedIDs) { id in
+                    guard phase == .aligning else { return }
+                    activeShotID = id
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, DS.Spacing.s)
+    }
+
+    @ViewBuilder
+    private var topPill: some View {
+        switch phase {
+        case .aligning:
+            if isRehearsing {
+                InstructionPill(text: "Watch the move", systemImage: "play.fill", style: .signal)
+            } else if live != nil {
+                livePill
+            } else if let guidance {
+                // Simulator and previews: the old one-line instruction from the mock stream.
+                let state = GuidanceEngine.evaluate(guidance)
+                InstructionPill(text: state.text, arrow: state.arrow, style: state.isLocked ? .signal : .dark)
+            }
+        case .recording(let elapsed):
+            InstructionPill(text: String(format: "%.1f / %.1f", elapsed, shot?.duration ?? 0),
+                            systemImage: "circle.fill", style: guide.isAligned ? .signal : .dark)
+        case .saving:
+            // DESIGN-GAP: no frame for saving; the plainest pill.
+            InstructionPill(text: "Saving take…")
+        }
+    }
+
+    @ViewBuilder
+    private var livePill: some View {
+        if let turn = sunTurn {
+            // Outdoors (P4-07): turn the whole setup toward the sun before lining up.
+            InstructionPill(text: turn.text, arrow: turn.arrow, style: .dark)
+        } else if !guide.hasFrame, live?.sceneState == .relocalizing {
+            InstructionPill(text: "Look around your space", systemImage: "viewfinder")
+        } else if !guide.hasFrame {
+            InstructionPill(text: "Point the camera at the table", systemImage: "viewfinder")
+        } else if isLocked {
+            if let hint = lightHint {
+                InstructionPill(text: hint, systemImage: "sun.max.fill")
+            } else {
+                InstructionPill(text: "Locked", systemImage: "checkmark", style: .signal)
+            }
+        } else if guide.offscreenAngle != nil {
+            InstructionPill(text: "Find the orange phone", systemImage: "viewfinder")
+        } else if (guide.distance ?? 0) > 0.3 {
+            InstructionPill(text: "Walk to the orange phone", systemImage: "figure.walk")
+        } else {
+            InstructionPill(text: "Line up the frames", systemImage: "rectangle.dashed")
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: DS.Spacing.s) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(Int(((guidance?.match ?? 0) * 100).rounded()))")
+                        .font(DS.Typography.hero)
+                        .contentTransition(.numericText())
+                    Text("%").font(DS.Typography.label)
+                }
+                .foregroundStyle(DS.Palette.paper)
+                Button { showReference = true } label: {
+                    ShotThumbnail(path: shot?.thumbnailPath)
+                        .frame(width: CaptureLayout.insetSize.width, height: CaptureLayout.insetSize.height)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.thumb).strokeBorder(DS.Palette.paper, lineWidth: 1.5))
+                }
+                .buttonStyle(.plain)
+                .disabled(isRecording)
+                .accessibilityLabel("Play the reference shot")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            RecordButton(isRecording: isRecording) { startTake() }
+                .disabled(phase != .aligning || shot == nil)
+
+            Group {
+                if isMovingShot, live != nil {
+                    Button { startRehearsal() } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(DS.Palette.paper)
+                            .frame(width: DS.Size.navButton, height: DS.Size.navButton)
+                            .background(DS.Palette.scrim, in: Circle())
+                    }
+                    .disabled(phase != .aligning || !guide.hasFrame)
+                    .accessibilityLabel("Replay the move")
+                } else {
+                    Color.clear.frame(width: DS.Size.navButton, height: DS.Size.navButton)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.bottom, DS.Spacing.s)
+    }
+
+    // MARK: State
+
+    private var previewZoom: Double {
+        isRecording ? (live?.lensZoom ?? 1) : 1
+    }
+
+    private var isRecording: Bool {
+        if case .recording = phase { return true }
+        return false
+    }
+
+    private var filmedIDs: Set<UUID> {
+        Set(project?.takes.map(\.shotID) ?? [])
+    }
+
+    private var guidanceKey: String {
+        "\(project?.id.uuidString ?? "-") \(shot?.id.uuidString ?? "-")"
+    }
+
+    /// Outdoors: the turn that puts the sun on the plan's key-light side, while it is
+    /// more than the tolerance off.
+    private var sunTurn: GuidanceState? {
+        guard outdoor.isOutdoor, let plan = shot?.plan, let sun = outdoor.sun, sun.elevation > 0,
+              let heading = live?.pose?.headingDeg,
+              let turn = GuidanceEngine.turnDelta(plan: plan, sunAzimuth: sun.azimuth, cameraHeading: heading),
+              abs(turn.turn) > GuidanceEngine.turnTolerance else { return nil }
+        let still = Guidance(heightDelta: 0, tiltDelta: 0, lateralDelta: 0, match: guidance?.match ?? 0)
+        return GuidanceEngine.evaluate(still, turnDelta: turn.turn, sunPhrase: turn.phrase)
+    }
+
+    /// Why the shot does not fit the scanned room, if it does not.
+    private var fitText: String? {
+        guard let link = live?.sceneLink, let plan = shot?.plan, let problem = SceneFit.check(plan, in: link) else {
+            return nil
+        }
+        switch problem {
+        case .insideWall: return "This spot is outside your room. Try a bigger space."
+        case .throughWall: return "The move goes through a wall. Try a bigger space."
+        case .nearWall: return "This spot is too close to a wall. Try a bigger space."
+        case .tooHigh: return "This spot is too high to reach."
+        case .belowFloor: return "This spot is below the floor."
+        }
+    }
+
+    private var lightHint: String? {
+        guard let light = live?.light, let plan = shot?.plan else { return nil }
+        return LightAdvisor.hint(light, daylightPlan: LightAdvisor.isDaylightPlan(plan, outdoor: outdoor.isOutdoor),
+                                 outdoor: outdoor.isOutdoor)
+    }
+
+    // MARK: Lock and rehearsal
+
+    /// Locked once the phone stays lined up for 0.5 s; a tap of haptics marks it.
+    private func updateLock(_ aligned: Bool) {
+        lockTimer?.cancel()
+        guard phase == .aligning, !isRehearsing else { return }
+        guard aligned else {
+            isLocked = false
+            return
+        }
+        lockTimer = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled, guide.isAligned else { return }
+            isLocked = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            // First lock on a moving shot: show the move once (twice round).
+            if isMovingShot, rehearsedShotID != shot?.id {
+                rehearsedShotID = shot?.id
+                startRehearsal()
+            }
+        }
+    }
+
+    private func startRehearsal() {
+        guard let plan = shot?.plan, phase == .aligning else { return }
+        rehearsal?.cancel()
+        isRehearsing = true
+        isLocked = false
+        guide.setMode(.rehearse(start: CACurrentMediaTime()))
+        let length = 2 * (max(1, plan.move.duration) + 0.5)
+        rehearsal = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(length * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            stopRehearsal()
+        }
+    }
+
+    private func stopRehearsal() {
+        rehearsal?.cancel()
+        isRehearsing = false
+        guide.setMode(.align)
+    }
+
+    // MARK: Work
+
+    private func load() async {
+        let stored = await services.store.loadAll().first { $0.id == projectID }
+        // DESIGN-GAP: a project that is not in the store (previews, a fresh simulator)
+        // falls back to the candle demo project.
+        project = stored ?? MockData.project
+        if activeShotID == nil { activeShotID = shotID }
+        guide.configure(plan: shot?.plan)
+        live?.setLens(mm: shot?.plan.lensMM)
+        guide.setFrame(live?.planFrame, floor: live?.floorOffset ?? -0.75)
+        guide.setScene(live?.sceneState == .linked ? live?.sceneLink : nil)
+    }
+
+    private func runGuidance() async {
+        guard let shot else { return }
+        guidance = nil
+        let reference = shot.thumbnailPath.map { URL(fileURLWithPath: $0) }
+        for await next in services.capture.guidance(target: shot.plan.camera, referenceFrame: reference) {
+            guidance = next
+        }
+    }
+
+    /// Records right away (no countdown); the ghost starts the move with the take.
+    private func startTake() {
+        guard phase == .aligning, let shot else { return }
+        stopRehearsal()
+        lockTimer?.cancel()
+        Task { @MainActor in
+            let duration = max(1, shot.duration)
+            let start = Date()
+            phase = .recording(elapsed: 0)
+            guide.setMode(.record(start: CACurrentMediaTime()))
+            let clock = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    if Task.isCancelled { break }
+                    phase = .recording(elapsed: min(duration, Date().timeIntervalSince(start)))
+                }
+            }
+            do {
+                let url = try await services.capture.record(duration: duration)
+                clock.cancel()
+                guide.setMode(.align)
+                phase = .saving
+                try await saveTake(from: url, shot: shot)
+            } catch {
+                clock.cancel()
+                guide.setMode(.align)
+                phase = .aligning
+                errorMessage = "Something went wrong while recording. Try the take again."
+            }
+        }
+    }
+
+    /// Moves the file next to the project and adds the take, then opens Take review.
+    private func saveTake(from url: URL, shot: Shot) async throws {
+        guard var updated = project else { return }
+        let takeID = UUID()
+        var path = url.path
+        // The mock returns the bundled demo video: reference it in place.
+        if !url.path.hasPrefix(Bundle.main.bundlePath) {
+            let folder = try ShotThumbnailer.folder(for: updated.id).appendingPathComponent("takes", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let target = folder.appendingPathComponent("\(takeID.uuidString).mov")
+            try FileManager.default.moveItem(at: url, to: target)
+            path = target.path
+        }
+        updated.takes.append(Take(id: takeID, shotID: shot.id, videoPath: path, score: nil, isKept: false))
+        updated.updatedAt = Date()
+        await services.store.save(updated)
+        project = updated
+        phase = .aligning
+        isLocked = false
+        router.open(.takeReview(projectID: updated.id, takeID: takeID))
+    }
+}
+
+// MARK: - Screen frame and edge arrow
+
+/// The screen-fixed half of the line-up: the ghost's view frame matches this one
+/// when the phone is in place (both drawn at 90 % of the view).
+private struct ScreenFrame: View {
+    var isLocked: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width * 0.9, h = geo.size.height * 0.9
+            Rectangle()
+                .strokeBorder(isLocked ? DS.Palette.signal : DS.Palette.paper.opacity(0.7),
+                              style: StrokeStyle(lineWidth: isLocked ? 4 : 1.5, dash: isLocked ? [] : [8, 6]))
+                .frame(width: w, height: h)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                .animation(.smooth(duration: 0.2), value: isLocked)
+        }
+    }
+}
+
+/// A Signal arrow on the screen edge, pointing at the ghost when it is off screen.
+private struct EdgeArrow: View {
+    var angle: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let inset: CGFloat = 36
+            let half = CGSize(width: geo.size.width / 2 - inset, height: geo.size.height / 2 - inset)
+            let dx = cos(angle), dy = sin(angle)
+            // Scale the direction until it touches the inset screen edge.
+            let scale = min(half.width / max(abs(dx), 0.0001), half.height / max(abs(dy), 0.0001))
+            Image(systemName: "arrowtriangle.right.fill")
+                .font(.system(size: 26, weight: .bold))
+                .foregroundStyle(DS.Palette.signal)
+                .shadow(color: .black.opacity(0.3), radius: 4)
+                .rotationEffect(.radians(angle))
+                .position(x: geo.size.width / 2 + dx * scale, y: geo.size.height / 2 + dy * scale)
+                .animation(.smooth(duration: 0.15), value: angle)
+        }
     }
 }
 
 #Preview {
-    CaptureView()
-        .environment(\.services, .mock)
+    NavigationStack {
+        CaptureView()
+    }
+    .environment(AppRouter())
+    .environment(\.services, .mock)
 }

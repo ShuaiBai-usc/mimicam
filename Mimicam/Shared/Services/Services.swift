@@ -42,6 +42,14 @@ struct Services {
         s.scoring = LiveScoringService()
         // P5-05 / P5-06: the edit is built on the device and saved to Photos.
         s.edit = LiveEditService()
+        // P4: live AR capture on devices that support it; the simulator keeps the mock.
+        #if !targetEnvironment(simulator)
+        if ARCaptureService.isSupported {
+            s.capture = ARCaptureService.shared
+        }
+        #endif
+        // P4: LiDAR check and the saved space.
+        s.roomScanner = LiveRoomScanner()
         return s
     }
 }
