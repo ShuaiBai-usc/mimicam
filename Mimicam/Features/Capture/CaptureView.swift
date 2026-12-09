@@ -18,6 +18,17 @@
 //
 // In the simulator and in previews there is no AR: the mock guidance stream drives
 // the pill and the shot's thumbnail stands in for the camera.
+//
+// v2 solo flow (branch p4/v2-capture, no room scan step):
+//   1. Spot: the user taps where they will stand (or where the subject goes). A
+//      stand-in their height appears there (GuideARView).
+//   2. Place: the ghost phone as before; the user frames the stand-in.
+//   3. Perform (shots with a person): once the phone is lined up and still on its
+//      stand for a second, the ghost and stand-in hide, Vision finds the real person
+//      and a voice coaches them onto the spot (SoloCoach). Held in place for a second,
+//      it counts down 3-2-1 aloud and records.
+// DESIGN-GAPs (v2): "Tap where you'll stand" / "Tap where the subject goes" pills,
+// the height stepper, the re-mark button, the coach pills and the countdown number.
 
 import SwiftUI
 import UIKit
@@ -42,6 +53,15 @@ struct CaptureView: View {
     @State private var rehearsal: Task<Void, Never>?
     @State private var lockTimer: Task<Void, Never>?
     @State private var showReference = false
+    // v2 solo flow
+    @AppStorage("mimicam.standInHeightCM") private var heightCM = 170
+    @State private var isPerforming = false
+    @State private var cue: SoloCue = .stepIn
+    @State private var countdown: Int?
+    @State private var performTimer: Task<Void, Never>?
+    @State private var holdTimer: Task<Void, Never>?
+    @State private var countdownTask: Task<Void, Never>?
+    @State private var coach = VoiceCoach()
 
     enum Phase: Equatable {
         case aligning
@@ -63,6 +83,15 @@ struct CaptureView: View {
 
     private var isMovingShot: Bool { shot.map { ShotPath.isMoving($0.plan) } ?? false }
 
+    /// The plan has someone in front of the camera: the solo flow applies.
+    private var hasPerson: Bool { shot?.plan.subjects.contains { $0.kind == .person } ?? false }
+
+    /// v2: the spot is marked, or a room scan gives the plan frame (always true without AR).
+    private var spotMarked: Bool {
+        guard let live else { return true }
+        return live.hasSpot || live.sceneState != .none
+    }
+
     var body: some View {
         ZStack {
             cameraLayer
@@ -71,8 +100,17 @@ struct CaptureView: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
-            if phase == .aligning, !isRehearsing, let angle = guide.offscreenAngle {
+            if phase == .aligning, !isRehearsing, !isPerforming, spotMarked, let angle = guide.offscreenAngle {
                 EdgeArrow(angle: angle).ignoresSafeArea().allowsHitTesting(false)
+            }
+            if let countdown {
+                // DESIGN-GAP: no countdown frame in v4.
+                Text("\(countdown)")
+                    .font(DS.Typography.display)
+                    .foregroundStyle(DS.Palette.paper)
+                    .frame(width: 96, height: 96)
+                    .background(DS.Palette.scrim, in: Circle())
+                    .allowsHitTesting(false)
             }
             VStack(spacing: 0) {
                 topBar
@@ -82,6 +120,9 @@ struct CaptureView: View {
                         .padding(.top, DS.Spacing.xs)
                 }
                 Spacer()
+                if live != nil, hasPerson, !isPerforming, phase == .aligning {
+                    heightStepper.padding(.bottom, DS.Spacing.s)
+                }
                 bottomBar
             }
             .padding(.horizontal, DS.Spacing.m)
@@ -95,7 +136,21 @@ struct CaptureView: View {
         .onDisappear {
             rehearsal?.cancel()
             lockTimer?.cancel()
+            endPerforming()
             live?.stop()
+        }
+        .onChange(of: heightCM) { _, cm in guide.setStandInHeight(Double(cm) / 100) }
+        .onChange(of: performReady) { _, ready in updatePerformReady(ready) }
+        .onChange(of: live?.isStill) { _, still in
+            // The phone came off its stand: back to lining it up.
+            if isPerforming, still == false, phase == .aligning { endPerforming() }
+        }
+        .onChange(of: live?.people) { _, people in
+            if isPerforming { guide.setPeople(people ?? []) }
+        }
+        .onChange(of: guide.personFit) { _, fit in updateCue(SoloCue.from(fit)) }
+        .onChange(of: live?.hasSpot) { _, marked in
+            if marked == false { endPerforming() }
         }
         .onChange(of: shot?.id) { _, _ in
             guide.configure(plan: shot?.plan)
@@ -130,7 +185,7 @@ struct CaptureView: View {
     private var cameraLayer: some View {
         if let live {
             // Digital zoom only while a take records; lining up uses the full view.
-            GuideARView(session: live.session, model: guide)
+            GuideARView(session: live.session, model: guide) { hit in markSpot(hit) }
                 .scaleEffect(previewZoom)
                 .clipped()
                 .ignoresSafeArea()
@@ -163,15 +218,48 @@ struct CaptureView: View {
                 }
             }
             Spacer(minLength: 0)
+            if live != nil, spotMarked, phase == .aligning {
+                // DESIGN-GAP: mark the spot again.
+                Button { remarkSpot() } label: {
+                    Image(systemName: "mappin.and.ellipse")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(DS.Palette.paper)
+                        .frame(width: CaptureLayout.closeButton, height: CaptureLayout.closeButton)
+                        .background(DS.Palette.scrim, in: Circle())
+                }
+                .accessibilityLabel("Mark the spot again")
+            }
         }
         .padding(.top, DS.Spacing.s)
+    }
+
+    /// DESIGN-GAP: the stand-in's height, remembered for next time.
+    private var heightStepper: some View {
+        HStack(spacing: DS.Spacing.s) {
+            Button { heightCM = max(100, heightCM - 2) } label: { Image(systemName: "minus") }
+                .accessibilityLabel("Shorter")
+            Text("Your height \(heightCM) cm").font(DS.Typography.label).monospacedDigit()
+            Button { heightCM = min(220, heightCM + 2) } label: { Image(systemName: "plus") }
+                .accessibilityLabel("Taller")
+        }
+        .font(.system(size: 13, weight: .bold))
+        .foregroundStyle(DS.Palette.paper)
+        .padding(.horizontal, DS.Spacing.sm)
+        .frame(height: CaptureLayout.pillHeight)
+        .background(DS.Palette.scrim, in: Capsule())
     }
 
     @ViewBuilder
     private var topPill: some View {
         switch phase {
         case .aligning:
-            if isRehearsing {
+            if live != nil, !spotMarked {
+                InstructionPill(text: hasPerson ? "Tap where you'll stand" : "Tap where the subject goes",
+                                systemImage: "hand.tap")
+            } else if isPerforming {
+                InstructionPill(text: countdown == nil ? cue.text : "Recording in \(countdown ?? 0)",
+                                systemImage: cue.systemImage, style: cue == .holdStill ? .signal : .dark)
+            } else if isRehearsing {
                 InstructionPill(text: "Watch the move", systemImage: "play.fill", style: .signal)
             } else if live != nil {
                 livePill
@@ -236,7 +324,7 @@ struct CaptureView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             RecordButton(isRecording: isRecording) { startTake() }
-                .disabled(phase != .aligning || shot == nil)
+                .disabled(phase != .aligning || shot == nil || !spotMarked)
 
             Group {
                 if isMovingShot, live != nil {
@@ -308,6 +396,101 @@ struct CaptureView: View {
                                  outdoor: outdoor.isOutdoor)
     }
 
+    // MARK: Solo flow (v2)
+
+    private func markSpot(_ hit: simd_float4x4) {
+        guard let live, !live.hasSpot, phase == .aligning else { return }
+        let person = shot?.plan.subjects.first { $0.kind == .person }
+        let offset = person.map { SIMD2(Float($0.position.x), Float($0.position.z)) } ?? .zero
+        live.setSpot(hit: hit, subjectOffset: offset)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func remarkSpot() {
+        endPerforming()
+        stopRehearsal()
+        isLocked = false
+        live?.clearSpot()
+    }
+
+    /// Lined up and still on a stand, on a shot with a person, not busy otherwise.
+    private var performReady: Bool {
+        live != nil && hasPerson && isLocked && (live?.isStill ?? false) && phase == .aligning && !isRehearsing
+    }
+
+    private func updatePerformReady(_ ready: Bool) {
+        performTimer?.cancel()
+        guard ready, !isPerforming else { return }
+        performTimer = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, performReady else { return }
+            startPerforming()
+        }
+    }
+
+    private func startPerforming() {
+        isPerforming = true
+        cue = .stepIn
+        guide.setVisibility(standIn: false, ghost: false)
+        guide.setPeople([])
+        live?.setDetectsPeople(true)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        coach.say("Phone is set. " + SoloCue.stepIn.text, now: true)
+    }
+
+    private func endPerforming() {
+        performTimer?.cancel()
+        holdTimer?.cancel()
+        countdownTask?.cancel()
+        countdown = nil
+        guard isPerforming else { return }
+        isPerforming = false
+        guide.setVisibility(standIn: true, ghost: true)
+        guide.setPeople(nil)
+        live?.setDetectsPeople(false)
+        coach.stop()
+    }
+
+    /// Speaks each new cue; a second of "Hold still" starts the countdown, and any
+    /// other cue stops it.
+    private func updateCue(_ next: SoloCue) {
+        guard isPerforming, phase == .aligning else { return }
+        let changed = next != cue
+        cue = next
+        if next == .holdStill {
+            guard countdown == nil, changed || holdTimer == nil else { return }
+            if changed { coach.say(next.text) }
+            holdTimer?.cancel()
+            holdTimer = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, cue == .holdStill, isPerforming else { return }
+                startCountdown()
+            }
+        } else {
+            holdTimer?.cancel()
+            holdTimer = nil
+            if countdown != nil {
+                countdownTask?.cancel()
+                countdown = nil
+            }
+            coach.say(next.text, now: changed)
+        }
+    }
+
+    private func startCountdown() {
+        countdownTask?.cancel()
+        countdownTask = Task { @MainActor in
+            for n in [3, 2, 1] {
+                countdown = n
+                coach.say("\(n)", now: true)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            countdown = nil
+            startTake()
+        }
+    }
+
     // MARK: Lock and rehearsal
 
     /// Locked once the phone stays lined up for 0.5 s; a tap of haptics marks it.
@@ -324,7 +507,7 @@ struct CaptureView: View {
             isLocked = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             // First lock on a moving shot: show the move once (twice round).
-            if isMovingShot, rehearsedShotID != shot?.id {
+            if isMovingShot, !hasPerson, rehearsedShotID != shot?.id {
                 rehearsedShotID = shot?.id
                 startRehearsal()
             }
@@ -360,6 +543,7 @@ struct CaptureView: View {
         project = stored ?? MockData.project
         if activeShotID == nil { activeShotID = shotID }
         guide.configure(plan: shot?.plan)
+        guide.setStandInHeight(Double(heightCM) / 100)
         live?.setLens(mm: shot?.plan.lensMM)
         guide.setFrame(live?.planFrame, floor: live?.floorOffset ?? -0.75)
         guide.setScene(live?.sceneState == .linked ? live?.sceneLink : nil)

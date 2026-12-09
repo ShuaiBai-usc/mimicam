@@ -2,18 +2,27 @@
 // phone against the table, scores the match, reads the light and records takes.
 // Owner: P4. Task cards: Docs/tasks/P4-02.md to P4-07.md
 //
+// Plan frame (v2, branch p4/v2-capture)
+//   There is no room scan step. The user taps where the subject goes (setSpot): a
+//   table top becomes the plan's origin; a spot on the floor is where the person
+//   stands, with the origin 0.75 m above it (P2's no-table rule). A room scan made
+//   earlier in the same session still wins when there is one (SceneLink). The scan's
+//   plane fallback still finds the table itself (start(findsTable: true)): the table
+//   is the largest horizontal plane at least 40 cm above the lowest one.
 // Height and tilt (P4-02)
-//   The table is the largest horizontal plane at least 40 cm above the lowest one
-//   (or a plane ARKit classifies as a table). Height = camera y - table y. Tilt is
-//   the pitch of the camera's forward axis; negative points down, as in the contract.
-//   With no table found, the origin sits 0.75 m above the floor (P2's no-table rule).
-//   Readings are smoothed with a 0.25 s time constant (about a 0.5 s window).
+//   Height = camera y - origin y. Tilt is the pitch of the camera's forward axis;
+//   negative points down, as in the contract. Readings are smoothed with a 0.25 s
+//   time constant (about a 0.5 s window).
+// People and stillness (v2)
+//   While on, Vision looks for people about 5 times a second; the solo flow compares
+//   them with the AR stand-in. `isStill` tells when the phone is on a stand.
 // Outdoors (P4-07) the session uses .gravityAndHeading, so -z is true north and the
 // camera heading comes straight from the camera's forward axis.
 
 import ARKit
 import Observation
 import UIKit
+import Vision
 
 struct PoseReading: Equatable {
     /// Meters from the table top (the contract's origin) up to the phone.
@@ -51,6 +60,14 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     private(set) var sceneState: SceneState = .none
     /// Digital zoom the plan's lens needs on this phone's camera (1 = none).
     private(set) var lensZoom: Double = 1
+    /// v2: the user has marked where the subject goes (see setSpot). Without a room
+    /// scan, the plan frame comes only from that spot.
+    private(set) var hasSpot = false
+    /// People Vision found in the latest checked frame, while people detection is on.
+    /// Normalized rects in the captured image, Vision's convention (origin bottom left).
+    private(set) var people: [CGRect] = []
+    /// The phone has stayed put for about a second (it is on a stand).
+    private(set) var isStill = false
 
     enum SceneState: Equatable {
         /// No scan, or the scan could not be found again: plane detection only.
@@ -90,6 +107,8 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     @ObservationIgnored private var frameFlip: Float = 0
     /// Without a table: a frame placed once in front of the user.
     @ObservationIgnored private var fallbackFrame: simd_float4x4?
+    /// The room scan's plane fallback finds the table itself instead of waiting for a spot.
+    @ObservationIgnored private var findsTableOnQueue = false
     /// The plan camera's horizontal direction from the subject, for choosing the table's way round.
     @ObservationIgnored private var planCameraDirection = SIMD2<Float>(0, 1)
     /// Using the room scan: its origin anchor gives the plan frame.
@@ -107,12 +126,23 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     @ObservationIgnored private var scanLink: SceneLink?
     /// Bumped on every start and stop, so late callbacks cannot act on a newer run.
     @ObservationIgnored private var runGeneration = 0
+    /// v2 spot: plan frame and floor (plan coordinates) from the marked spot.
+    @ObservationIgnored private var spotFrame: simd_float4x4?
+    @ObservationIgnored private var spotFloor: Float = -0.75
+    @ObservationIgnored private var detectsPeopleOnQueue = false
+    @ObservationIgnored private var peopleBusy = false
+    @ObservationIgnored private var lastPeople: TimeInterval = 0
+    @ObservationIgnored private var recentPoses: [(time: TimeInterval, position: SIMD3<Float>, forward: SIMD3<Float>)] = []
+    @ObservationIgnored private var stillOnQueue = false
+    @ObservationIgnored private var frameCleared = false
     /// Seconds to find the scanned room before falling back to plane detection.
     private let relocalizeTimeout: TimeInterval = 12
 
     // MARK: Session
 
-    func start(outdoor: Bool) {
+    /// `findsTable`: the room scan's plane fallback, which finds the table on its own
+    /// (the pre-v2 behavior) instead of waiting for the user to mark a spot.
+    func start(outdoor: Bool, findsTable: Bool = false) {
         isOutdoor = outdoor
         let configuration = Self.configuration(outdoor: outdoor)
         runGeneration += 1
@@ -122,9 +152,21 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         if link == nil { scanLink = nil }
         sceneLink = link
         sceneState = link == nil ? .none : .relocalizing
+        // v2: coming back from Take review, carry on in the same world so the marked
+        // spot (and the phone on its stand) still line up. Otherwise mark it again.
+        let resume = link == nil && !outdoor && hasSpot
+        if !resume {
+            hasSpot = false
+            planFrame = nil
+        }
+        people = []
+        isStill = false
         queue.async {
             self.outdoorOnQueue = outdoor
             self.resetReadings()
+            if !resume { self.spotFrame = nil }
+            self.findsTableOnQueue = findsTable
+            self.detectsPeopleOnQueue = false
             self.sceneActive = link != nil
             self.sceneFloor = link?.floorY ?? -0.75
             self.sceneHasTable = link?.hasTable ?? true
@@ -142,6 +184,8 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
                 self.queue.async { self.sceneGaveUp = true }
                 self.dropScene()
             }
+            session.run(configuration, options: [])
+        } else if resume {
             session.run(configuration, options: [])
         } else {
             session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
@@ -185,6 +229,107 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         scanLink = link
     }
 
+    // MARK: v2 spot and people
+
+    /// The user tapped where the subject goes. `hit` is the world transform of the
+    /// raycast hit on a horizontal surface; `subjectOffset` is the main person's x/z in
+    /// plan coordinates (zero when the spot is the subject itself).
+    ///
+    /// A hit well above the floor is a table top: the plan's origin goes there. A hit
+    /// on the floor is where the person stands: the origin goes 0.75 m above the floor
+    /// (the prompt's no-table rule), moved so the plan's person lands on the spot.
+    /// Either way the frame turns so the plan's camera side faces the user.
+    func setSpot(hit: simd_float4x4, subjectOffset: SIMD2<Float>) {
+        guard let camera = session.currentFrame?.camera.transform else { return }
+        hasSpot = true
+        queue.async {
+            let hitPoint = SIMD3<Float>(hit.columns.3.x, hit.columns.3.y, hit.columns.3.z)
+            let user = SIMD3<Float>(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
+            let floorY = self.knownFloorY(cameraY: Double(user.y)).map(Float.init)
+            let isTable: Bool
+            if let floorY { isTable = hitPoint.y - floorY > 0.4 } else { isTable = user.y - hitPoint.y < 1.0 }
+            // Yaw that turns the plan's camera direction toward the user.
+            var toUser = SIMD3<Float>(user.x - hitPoint.x, 0, user.z - hitPoint.z)
+            toUser = simd_length(toUser) > 0.1 ? simd_normalize(toUser) : SIMD3(0, 0, 1)
+            let wanted = atan2(toUser.x, toUser.z)
+            let have = atan2(self.planCameraDirection.x, self.planCameraDirection.y)
+            let rotation = simd_quatf(angle: wanted - have, axis: SIMD3(0, 1, 0))
+            var origin = hitPoint
+            let floor: Float
+            if isTable {
+                floor = (floorY ?? hitPoint.y - 0.75) - hitPoint.y
+            } else {
+                let offset = rotation.act(SIMD3(subjectOffset.x, 0, subjectOffset.y))
+                origin = SIMD3(hitPoint.x - offset.x, hitPoint.y + 0.75, hitPoint.z - offset.z)
+                floor = -0.75
+            }
+            var frame = simd_float4x4(rotation)
+            frame.columns.3 = SIMD4(origin, 1)
+            self.spotFrame = frame
+            self.spotFloor = floor
+        }
+    }
+
+    /// Forget the marked spot (the user wants to mark it again).
+    func clearSpot() {
+        hasSpot = false
+        planFrame = nil
+        queue.async { self.spotFrame = nil }
+    }
+
+    /// Look for people in the camera view (about 5 times a second) while on.
+    func setDetectsPeople(_ on: Bool) {
+        if !on { people = [] }
+        queue.async { self.detectsPeopleOnQueue = on }
+    }
+
+    /// The floor's world height, when a plane looks like the floor.
+    private func knownFloorY(cameraY: Double) -> Double? {
+        let floors = planes.values.filter { plane in
+            if ARPlaneAnchor.isClassificationSupported, case .floor = plane.classification { return true }
+            return cameraY - Double(plane.transform.columns.3.y) > 1.0
+        }
+        return floors.map { Double($0.transform.columns.3.y) }.min()
+    }
+
+    /// Still = over the last second the phone moved under 1 cm and turned under 1.5°.
+    private func updateStillness(_ transform: simd_float4x4, now: TimeInterval) {
+        let position = SIMD3<Float>(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
+        let forward = -SIMD3<Float>(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
+        recentPoses.append((now, position, forward))
+        recentPoses.removeAll { now - $0.time > 1.0 }
+        var still = false
+        if let first = recentPoses.first, now - first.time > 0.8 {
+            still = recentPoses.allSatisfy { pose in
+                simd_distance(pose.position, position) < 0.01
+                    && simd_dot(simd_normalize(pose.forward), simd_normalize(forward)) > cos(1.5 * Float.pi / 180)
+            }
+        }
+        guard still != stillOnQueue else { return }
+        stillOnQueue = still
+        DispatchQueue.main.async { self.isStill = still }
+    }
+
+    /// About 5 times a second, one request in flight, off the session queue.
+    private func detectPeopleIfDue(_ frame: ARFrame, now: TimeInterval) {
+        guard detectsPeopleOnQueue, !peopleBusy, now - lastPeople >= 0.2 else { return }
+        lastPeople = now
+        peopleBusy = true
+        let buffer = frame.capturedImage
+        matchQueue.async {
+            let request = VNDetectHumanRectanglesRequest()
+            request.upperBodyOnly = false
+            let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
+            try? handler.perform([request])
+            let rects = (request.results ?? []).filter { $0.confidence > 0.5 }.map(\.boundingBox)
+            self.queue.async {
+                self.peopleBusy = false
+                guard self.detectsPeopleOnQueue else { return }
+                DispatchQueue.main.async { self.people = rects }
+            }
+        }
+    }
+
     /// The plan's lens, so takes and the preview are cropped to its field of view.
     func setLens(mm: Int?) {
         queue.async { self.targetLensMM = mm.map(Double.init) }
@@ -221,6 +366,9 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         headingCos = Smoother()
         lumens = Smoother()
         kelvin = Smoother()
+        recentPoses = []
+        stillOnQueue = false
+        frameCleared = false
     }
 
     // MARK: CaptureService
@@ -285,8 +433,10 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
 
         updateLight(frame, dt: dt)
         scoreMatchIfDue(frame, now: now)
+        detectPeopleIfDue(frame, now: now)
 
         let transform = frame.camera.transform
+        updateStillness(transform, now: now)
         updateZoom(frame)
         var tracking = false
         if case .normal = frame.camera.trackingState { tracking = true }
@@ -320,11 +470,25 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
             floorNow = sceneFloor
         } else if sceneActive {
             return
-        } else {
+        } else if let spotFrame {
+            let c = spotFrame.columns.3
+            table = TableEstimate(y: Double(c.y), center: SIMD3(Double(c.x), Double(c.y), Double(c.z)),
+                                  size: nil, found: true)
+            planFrameNow = spotFrame
+            floorNow = spotFloor
+            frameCleared = false
+        } else if findsTableOnQueue {
             guard let estimate = tableEstimate(cameraY: Double(transform.columns.3.y)) else { return }
             table = estimate
             planFrameNow = updatePlanFrame(table: estimate, camera: transform)
             floorNow = Float(estimate.floorY - estimate.y)
+        } else {
+            // v2: no plan frame until the user marks the spot.
+            if !frameCleared {
+                frameCleared = true
+                DispatchQueue.main.async { self.planFrame = nil }
+            }
+            return
         }
         let position = SIMD3<Double>(Double(transform.columns.3.x), Double(transform.columns.3.y), Double(transform.columns.3.z))
         let forward = -SIMD3<Double>(Double(transform.columns.2.x), Double(transform.columns.2.y), Double(transform.columns.2.z))

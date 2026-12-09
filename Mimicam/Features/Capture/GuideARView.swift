@@ -5,6 +5,12 @@
 //
 // DESIGN-GAP: Figma 54:387 shows a 2D target ring. The ghost phone, its frame and
 // the path replace it; colors and line weights follow the AR frames (Signal, white).
+//
+// v2 (branch p4/v2-capture): an AR stand-in, a figure the user's height, stands where
+// the plan puts the person, so a solo creator can frame the shot from behind the
+// phone before stepping in. Once they step in, the person Vision finds is compared
+// with where the stand-in falls on screen (PersonFit).
+// DESIGN-GAP: the stand-in is not in Figma; it follows the plan view's grey figure.
 
 import ARKit
 import Observation
@@ -22,6 +28,25 @@ enum GuideMode: Equatable {
     case record(start: TimeInterval)
 }
 
+/// How the real person on screen compares with the AR stand-in (v2 solo flow).
+struct PersonFit: Equatable {
+    /// Vision found a person in the view.
+    var detected: Bool
+    /// Target center minus person center, as a fraction of the view's width. Positive:
+    /// the person should move toward the screen's right, which is their own left.
+    var dx: Float
+    /// Person height over stand-in height on screen. Nil when the stand-in is not fully
+    /// in view (a close shot), so size cannot be compared.
+    var sizeRatio: Float?
+
+    static let lateralTolerance: Float = 0.06
+    static let sizeTolerance: Float = 0.12
+
+    var isInPlace: Bool {
+        detected && abs(dx) < Self.lateralTolerance && abs((sizeRatio ?? 1) - 1) < Self.sizeTolerance
+    }
+}
+
 /// Shared between SwiftUI (main) and the SceneKit render thread.
 @Observable
 final class GuideModel: @unchecked Sendable {
@@ -34,6 +59,8 @@ final class GuideModel: @unchecked Sendable {
     private(set) var offscreenAngle: Double?
     /// The plan frame is known, so the ghost is drawn.
     private(set) var hasFrame = false
+    /// The real person against the stand-in, while people detection is on.
+    private(set) var personFit: PersonFit?
 
     // Inputs, behind a lock for the render thread.
     @ObservationIgnored private let lock = NSLock()
@@ -45,6 +72,10 @@ final class GuideModel: @unchecked Sendable {
     @ObservationIgnored private var _scene: SceneLink?
     @ObservationIgnored private var _sceneRevision = 0
     @ObservationIgnored private var _zoom: Float = 1
+    @ObservationIgnored private var _standInHeight: Float = 1.70
+    @ObservationIgnored private var _showStandIn = true
+    @ObservationIgnored private var _showGhost = true
+    @ObservationIgnored private var _people: [CGRect]?
 
     /// Position and angle tolerances for "lined up" (task card P4-03: 3 cm, 3°).
     static let positionTolerance: Float = 0.03
@@ -76,6 +107,24 @@ final class GuideModel: @unchecked Sendable {
         lock.lock(); _zoom = Float(max(1, zoom)); lock.unlock()
     }
 
+    /// The user's height, for the stand-in.
+    func setStandInHeight(_ meters: Double) {
+        lock.lock(); _standInHeight = Float(min(2.2, max(1.0, meters))); _revision += 1; lock.unlock()
+    }
+
+    /// The stand-in shows while framing and hides once the real person steps in;
+    /// the ghost phone hides once the phone is on its stand.
+    func setVisibility(standIn: Bool, ghost: Bool) {
+        lock.lock(); _showStandIn = standIn; _showGhost = ghost; lock.unlock()
+    }
+
+    /// People from Vision (normalized, origin bottom left, captured image), or nil
+    /// when detection is off.
+    func setPeople(_ people: [CGRect]?) {
+        lock.lock(); _people = people; lock.unlock()
+        if people == nil, personFit != nil { personFit = nil }
+    }
+
     fileprivate struct Snapshot {
         var plan: ShotPlan?
         var mode: GuideMode
@@ -85,19 +134,26 @@ final class GuideModel: @unchecked Sendable {
         var scene: SceneLink?
         var sceneRevision: Int
         var zoom: Float
+        var standInHeight: Float
+        var showStandIn: Bool
+        var showGhost: Bool
+        var people: [CGRect]?
     }
 
     fileprivate func snapshot() -> Snapshot {
         lock.lock(); defer { lock.unlock() }
         return Snapshot(plan: _plan, mode: _mode, frame: _frame, floor: _floor, revision: _revision,
-                        scene: _scene, sceneRevision: _sceneRevision, zoom: _zoom)
+                        scene: _scene, sceneRevision: _sceneRevision, zoom: _zoom,
+                        standInHeight: _standInHeight, showStandIn: _showStandIn, showGhost: _showGhost,
+                        people: _people)
     }
 
-    fileprivate func publish(aligned: Bool, distance: Float?, offscreen: Double?) {
+    fileprivate func publish(aligned: Bool, distance: Float?, offscreen: Double?, personFit: PersonFit? = nil) {
         DispatchQueue.main.async {
             if self.isAligned != aligned { self.isAligned = aligned }
             self.distance = distance
             self.offscreenAngle = offscreen
+            if self.personFit != personFit { self.personFit = personFit }
         }
     }
 
@@ -120,6 +176,8 @@ final class GuideModel: @unchecked Sendable {
 struct GuideARView: UIViewRepresentable {
     let session: ARSession
     let model: GuideModel
+    /// v2: a tap on a horizontal surface, as the hit's world transform (main thread).
+    var onSurfaceTap: ((simd_float4x4) -> Void)? = nil
 
     func makeCoordinator() -> GuideRenderer { GuideRenderer(model: model) }
 
@@ -130,10 +188,15 @@ struct GuideARView: UIViewRepresentable {
         view.rendersCameraGrain = false
         view.delegate = context.coordinator
         view.scene.rootNode.addChildNode(context.coordinator.planRoot)
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(GuideRenderer.handleTap(_:)))
+        view.addGestureRecognizer(tap)
+        context.coordinator.onSurfaceTap = onSurfaceTap
         return view
     }
 
-    func updateUIView(_ uiView: ARSCNView, context: Context) {}
+    func updateUIView(_ uiView: ARSCNView, context: Context) {
+        context.coordinator.onSurfaceTap = onSurfaceTap
+    }
 }
 
 /// Builds and moves the SceneKit nodes. Runs on SceneKit's render thread.
@@ -149,6 +212,10 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
     private let white = UIColor(DS.Palette.paper).withAlphaComponent(0.9)
     private let path = SCNNode()
     private let walls = SCNNode()
+    private let standIns = SCNNode()
+    /// Plan-coordinate feet position of the main person, for PersonFit.
+    private var mainPerson: SIMD3<Float>?
+    private var builtHeight: Float = 0
     private var builtRevision = -1
     private var builtSceneRevision = -1
     private var frameSize: CGSize = .zero
@@ -160,10 +227,23 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
     /// The frame is drawn a little inside the true view so it shows inside the screen edges.
     private let frameInset: Float = 0.9
 
+    /// Set on main by GuideARView.
+    var onSurfaceTap: ((simd_float4x4) -> Void)?
+
+    /// Raycasts the tap onto a horizontal surface (an estimated plane is enough).
+    @MainActor @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+        guard let view = gesture.view as? ARSCNView, let onSurfaceTap else { return }
+        let point = gesture.location(in: view)
+        guard let query = view.raycastQuery(from: point, allowing: .estimatedPlane, alignment: .horizontal),
+              let hit = view.session.raycast(query).first else { return }
+        onSurfaceTap(hit.worldTransform)
+    }
+
     init(model: GuideModel) {
         self.model = model
         super.init()
         planRoot.addChildNode(walls)
+        planRoot.addChildNode(standIns)
         planRoot.addChildNode(path)
         planRoot.addChildNode(pin)
         planRoot.addChildNode(ghost)
@@ -189,7 +269,13 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
         if builtRevision != state.revision {
             builtRevision = state.revision
             rebuildPath(plan)
+            rebuildStandIns(plan, floor: state.floor, height: state.standInHeight)
+        } else if let first = standIns.childNodes.first, abs(first.simdPosition.y - state.floor) > 0.001 {
+            rebuildStandIns(plan, floor: state.floor, height: state.standInHeight)
         }
+        standIns.isHidden = !state.showStandIn
+        ghost.isHidden = !state.showGhost
+        path.isHidden = !state.showGhost
         if builtSceneRevision != state.sceneRevision {
             builtSceneRevision = state.sceneRevision
             rebuildWalls(state.scene)
@@ -220,12 +306,85 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
             && rollError < GuideModel.rollTolerance
         setColor(aligned ? signal : white)
         // The pin helps find the spot from across the room; up close it is clutter.
-        pin.isHidden = distance < 0.3 || target.position.y - state.floor < 0.05
+        pin.isHidden = !state.showGhost || distance < 0.3 || target.position.y - state.floor < 0.05
 
         guard now - lastPublish > 0.05 else { return }
         lastPublish = now
         model.publish(aligned: aligned, distance: distance,
-                      offscreen: Self.offscreenAngle(of: goalPosition, in: view, zoom: state.zoom))
+                      offscreen: Self.offscreenAngle(of: goalPosition, in: view, zoom: state.zoom),
+                      personFit: personFit(state, frame: frame, view: view))
+    }
+
+    // MARK: Stand-in (v2)
+
+    /// A see-through figure the user's height at each person in the plan, on the floor,
+    /// shaped like the plan view's grey figure (capsule body and round head).
+    private func rebuildStandIns(_ plan: ShotPlan, floor: Float, height: Float) {
+        standIns.childNodes.forEach { $0.removeFromParentNode() }
+        builtHeight = height
+        let people = plan.subjects.filter { $0.kind == .person }
+        mainPerson = people.first.map { SIMD3(Float($0.position.x), floor, Float($0.position.z)) }
+        // The plan view's figure is 1.54 m tall; scale it to the user.
+        let scale = height / 1.54
+        for person in people {
+            let node = SCNNode()
+            node.simdPosition = SIMD3(Float(person.position.x), floor, Float(person.position.z))
+            node.simdScale = SIMD3(repeating: scale)
+            let color = white.withAlphaComponent(0.35)
+            let body = SCNNode(geometry: SCNCapsule(capRadius: 0.16, height: 1.25))
+            body.geometry?.materials = [Self.material(color)]
+            body.position = SCNVector3(0, 0.625, 0)
+            let head = SCNNode(geometry: SCNSphere(radius: 0.12))
+            head.geometry?.materials = [Self.material(color)]
+            head.position = SCNVector3(0, 1.42, 0)
+            node.addChildNode(body)
+            node.addChildNode(head)
+            // A ring on the floor marks the spot to step back onto.
+            let ring = SCNNode(geometry: SCNTorus(ringRadius: 0.25, pipeRadius: 0.006))
+            ring.geometry?.materials = [Self.material(signal)]
+            node.addChildNode(ring)
+            standIns.addChildNode(node)
+        }
+    }
+
+    /// Compares the biggest person Vision found with the stand-in's box on screen.
+    private func personFit(_ state: GuideModel.Snapshot, frame planFrame: simd_float4x4,
+                           view: ARSCNView) -> PersonFit? {
+        guard let people = state.people, let feet = mainPerson,
+              let arFrame = view.session.currentFrame else { return nil }
+        let size = view.bounds.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        // The stand-in's box (shoulder width, a little depth, full height) on screen,
+        // as fractions of the view.
+        var minX = CGFloat.infinity, maxX = -CGFloat.infinity, minY = CGFloat.infinity, maxY = -CGFloat.infinity
+        for x: Float in [-0.22, 0.22] {
+            for z: Float in [-0.15, 0.15] {
+                for y: Float in [0, builtHeight] {
+                    let local = SIMD4<Float>(feet.x + x, feet.y + y, feet.z + z, 1)
+                    let world = planFrame * local
+                    let p = view.projectPoint(SCNVector3(world.x, world.y, world.z))
+                    guard p.z < 1 else { return nil }
+                    minX = min(minX, CGFloat(p.x) / size.width); maxX = max(maxX, CGFloat(p.x) / size.width)
+                    minY = min(minY, CGFloat(p.y) / size.height); maxY = max(maxY, CGFloat(p.y) / size.height)
+                }
+            }
+        }
+        let target = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        // Vision's rects: bottom-left origin in the captured image, to top-left, then
+        // to the view with the frame's display transform.
+        let display = arFrame.displayTransform(for: .portrait, viewportSize: size)
+        let found = people.map { r in
+            CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height).applying(display)
+        }
+        guard let person = found.max(by: { $0.width * $0.height < $1.width * $1.height }) else {
+            return PersonFit(detected: false, dx: 0, sizeRatio: nil)
+        }
+        let dx = Float(target.midX - person.midX)
+        let targetInView = target.minY > -0.02 && target.maxY < 1.02
+        let personInView = person.minY > 0.01 && person.maxY < 0.99
+        let ratio: Float? = targetInView && personInView && target.height > 0.05
+            ? Float(person.height / target.height) : nil
+        return PersonFit(detected: true, dx: dx, sizeRatio: ratio)
     }
 
     // MARK: Nodes

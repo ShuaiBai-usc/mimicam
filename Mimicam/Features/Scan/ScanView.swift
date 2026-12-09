@@ -227,7 +227,7 @@ struct ScanView: View {
             stage = .roomPlan
         } else if let live {
             live.forgetScan()
-            live.start(outdoor: false)
+            live.start(outdoor: false, findsTable: true)
             stage = .planeFallback
         } else {
             // Simulator and previews: no camera, so the demo room stands in.
