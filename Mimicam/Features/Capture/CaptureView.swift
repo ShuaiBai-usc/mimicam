@@ -30,6 +30,7 @@
 // DESIGN-GAPs (v2): "Tap where you'll stand" / "Tap where the subject goes" pills,
 // the height stepper, the re-mark button, the coach pills and the countdown number.
 
+import simd
 import SwiftUI
 import UIKit
 
