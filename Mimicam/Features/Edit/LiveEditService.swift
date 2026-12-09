@@ -3,17 +3,20 @@
 //
 // The edit follows the reference's cut points: each shot plays for exactly its length
 // in the original, from the kept take when there is one, and from the original clip
-// otherwise. Every piece is first rendered to the same portrait size, so clips from
-// different phones and orientations line up, then the pieces are joined in shot order
-// under the original's sound.
+// otherwise. The edit has the original's shape (portrait, landscape or square, 1080 on
+// the short side). Every piece is first rendered to that size, so clips from different
+// phones and orientations line up, then the pieces are joined in shot order under the
+// original's sound.
 
 import AVFoundation
 import CoreImage
 import Photos
 
 final class LiveEditService: EditService {
-    /// Portrait 1080p, the size of a phone video and of the Figma player.
-    static let renderSize = CGSize(width: 1080, height: 1920)
+    /// Without any video to take the shape from: portrait 1080p, the shape of the Figma player.
+    static let defaultRenderSize = CGSize(width: 1080, height: 1920)
+    /// Short side of the edit.
+    static let shortSide: CGFloat = 1080
 
     enum EditError: Error {
         case nothingToEdit
@@ -25,6 +28,8 @@ final class LiveEditService: EditService {
         let reference = project.referenceVideoPath.map { URL(fileURLWithPath: $0) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         let folder = try Self.workFolder(for: project.id)
+        let firstTake = project.analysis.shots.lazy.compactMap { Self.keptTake(for: $0, in: project) }.first
+        let size = await Self.renderSize(for: reference ?? firstTake.map { URL(fileURLWithPath: $0.videoPath) })
 
         var pieces: [URL] = []
         for shot in project.analysis.shots {
@@ -33,17 +38,17 @@ final class LiveEditService: EditService {
                 let length = min(shot.duration, await Self.duration(of: url))
                 if length > 0 {
                     pieces.append(try await Self.renderPiece(of: url, from: 0, length: length,
-                                                             to: folder.appendingPathComponent("\(shot.index)-take.mp4")))
+                                                             to: folder.appendingPathComponent("\(shot.index)-take.mp4"), size: size))
                 }
                 // A take shorter than its shot: the original fills the rest, so the cuts stay put.
                 if let reference, shot.duration - length > 0.05 {
                     pieces.append(try await Self.renderPiece(of: reference, from: shot.start + length,
                                                              length: shot.duration - length,
-                                                             to: folder.appendingPathComponent("\(shot.index)-rest.mp4")))
+                                                             to: folder.appendingPathComponent("\(shot.index)-rest.mp4"), size: size))
                 }
             } else if let reference {
                 pieces.append(try await Self.renderPiece(of: reference, from: shot.start, length: shot.duration,
-                                                         to: folder.appendingPathComponent("\(shot.index)-original.mp4")))
+                                                         to: folder.appendingPathComponent("\(shot.index)-original.mp4"), size: size))
             }
             // DESIGN-GAP: no take and no reference video (the demo video is not bundled yet):
             // the shot is left out rather than shown as black.
@@ -72,19 +77,40 @@ final class LiveEditService: EditService {
         return seconds.isFinite ? max(0, seconds) : 0
     }
 
-    /// One shot's clip, scaled to fill `renderSize` (cropping the edges), without sound.
-    static func renderPiece(of source: URL, from start: Double, length: Double, to output: URL) async throws -> URL {
+    /// The edit's size: the shape of `source` as it is shown (rotation applied), 1080 on the short side.
+    static func renderSize(for source: URL?) async -> CGSize {
+        guard let source, let track = try? await AVURLAsset(url: source).loadTracks(withMediaType: .video).first,
+              let natural = try? await track.load(.naturalSize),
+              let transform = try? await track.load(.preferredTransform)
+        else { return defaultRenderSize }
+        let shown = natural.applying(transform)
+        let width = abs(shown.width), height = abs(shown.height)
+        guard width > 0, height > 0 else { return defaultRenderSize }
+        let scale = shortSide / min(width, height)
+        func even(_ v: CGFloat) -> CGFloat { (v * scale / 2).rounded() * 2 }
+        return CGSize(width: even(width), height: even(height))
+    }
+
+    /// One shot's clip at `size`, without sound. A clip close to the edit's shape fills it
+    /// (cropping the edges a little); a clip of a very different shape, such as a portrait
+    /// take for a landscape original, fits inside it on black instead of losing most of the picture.
+    static func renderPiece(of source: URL, from start: Double, length: Double, to output: URL,
+                            size: CGSize) async throws -> URL {
         let asset = AVURLAsset(url: source)
-        let size = renderSize
         let composition = try await AVMutableVideoComposition.videoComposition(with: asset) { request in
             let image = request.sourceImage
             let extent = image.extent
-            let scale = max(size.width / extent.width, size.height / extent.height)
+            let clipShape = extent.width / extent.height, editShape = size.width / size.height
+            let similar = max(clipShape, editShape) / min(clipShape, editShape) < 1.3
+            let scale = similar ? max(size.width / extent.width, size.height / extent.height)
+                                : min(size.width / extent.width, size.height / extent.height)
             let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             let dx = (size.width - scaled.extent.width) / 2 - scaled.extent.minX
             let dy = (size.height - scaled.extent.height) / 2 - scaled.extent.minY
+            let frame = CGRect(origin: .zero, size: size)
             let filled = scaled.transformed(by: CGAffineTransform(translationX: dx, y: dy))
-                .cropped(to: CGRect(origin: .zero, size: size))
+                .composited(over: CIImage(color: .black).cropped(to: frame))
+                .cropped(to: frame)
             request.finish(with: filled, context: nil)
         }
         composition.renderSize = size
