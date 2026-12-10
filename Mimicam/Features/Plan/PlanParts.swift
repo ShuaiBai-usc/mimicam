@@ -4,26 +4,6 @@
 
 import SwiftUI
 
-// MARK: - Sizes read from Figma that DS has no token for yet
-// TODO(P3-03): ask P1 to add these to DS.Size; listed in the PR.
-
-enum PlanLayout {
-    /// 3D plan card, 345 x 220 in 53:302.
-    static let cardHeight: CGFloat = 220
-    /// Reference frame inset in the card's bottom-right corner, 52 x 92.
-    static let referenceInset = CGSize(width: 52, height: 92)
-    /// Shot switcher thumbnails, 62 x 52.
-    static let switcherHeight: CGFloat = 52
-    /// Play / pause button on the Move tab.
-    static let playButton: CGFloat = 52
-    /// Scrubber knob on the Move tab.
-    static let knob: CGFloat = 18
-    /// Keep / Remove sheet in 53:722.
-    static let removeSheetHeight: CGFloat = 200
-    /// Gear check sheet in 53:120, home indicator included.
-    static let gearSheetHeight: CGFloat = 647
-}
-
 // MARK: - Labels
 
 /// Plain functions rather than extensions, so the contract types stay untouched.
@@ -124,7 +104,7 @@ struct ShotSwitcher: View {
                     Button { onSelect(shot.id) } label: {
                         ShotThumbnail(path: shot.thumbnailPath)
                             .frame(maxWidth: .infinity)
-                            .frame(height: PlanLayout.switcherHeight)
+                            .frame(height: DS.Size.shotSwitcherHeight)
                             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
                             .overlay {
                                 if shot.id == currentID {
@@ -169,7 +149,7 @@ struct MovePanel: View {
                         .resizable()
                         .frame(width: DS.Size.icon, height: DS.Size.icon)
                         .foregroundStyle(DS.Palette.paper)
-                        .frame(width: PlanLayout.playButton, height: PlanLayout.playButton)
+                        .frame(width: DS.Size.playButton, height: DS.Size.playButton)
                         .background(DS.Palette.ink, in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -222,8 +202,8 @@ private struct Scrubber: View {
                 Circle()
                     .fill(DS.Palette.paper)
                     .overlay(Circle().strokeBorder(DS.Palette.ink, lineWidth: DS.Size.fieldBorder))
-                    .frame(width: PlanLayout.knob, height: PlanLayout.knob)
-                    .offset(x: min(max(x - PlanLayout.knob / 2, 0), width - PlanLayout.knob))
+                    .frame(width: DS.Size.scrubberKnob, height: DS.Size.scrubberKnob)
+                    .offset(x: min(max(x - DS.Size.scrubberKnob / 2, 0), width - DS.Size.scrubberKnob))
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

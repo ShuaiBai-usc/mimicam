@@ -94,7 +94,7 @@ struct GearCheckView: View {
             }
         }
         .padding(.bottom, DS.Spacing.sheetBottom - DS.Spacing.screen)
-        .frame(height: PlanLayout.gearSheetHeight)
+        .frame(height: DS.Size.gearCheckSheetHeight)
         .background(DS.Palette.paper,
                     in: UnevenRoundedRectangle(topLeadingRadius: DS.Radius.sheet, topTrailingRadius: DS.Radius.sheet))
         .ignoresSafeArea(edges: .bottom)
