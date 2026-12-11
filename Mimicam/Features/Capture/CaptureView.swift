@@ -135,6 +135,7 @@ struct CaptureView: View {
                 .clipped()
                 .ignoresSafeArea()
                 .onChange(of: previewZoom) { _, zoom in guide.setZoom(zoom) }
+                .overlay { GuideAdjustHint(visible: guide.hasFrame) }
         } else {
             ShotThumbnail(path: shot?.thumbnailPath)
                 .ignoresSafeArea()
