@@ -8,10 +8,4 @@ MIMICAM_BUNDLE_ID = edu.usc.idsn579.mimicam
 // Gemini API key. Read at runtime through Info.plist (key: GeminiAPIKey).
 GEMINI_API_KEY =
 
-// Dev link resolver for pasted TikTok / Instagram / YouTube links
-// (Tools/link-resolver). Read at runtime through Info.plist (key: LinkResolverURL).
-// localhost works in the simulator only; on an iPhone, override it in
-// Secrets.xcconfig with your Mac's address. "$()" stops xcconfig reading // as a comment.
-LINK_RESOLVER_URL = http:/$()/localhost:8787
-
 #include? "Secrets.xcconfig"

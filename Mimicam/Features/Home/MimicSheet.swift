@@ -4,9 +4,9 @@
 //
 // Link import: with DemoMode on, any recognized TikTok, Instagram or YouTube link
 // plays the bundled demo video (PRD IM-4), so the demo runs offline. With DemoMode
-// off, the link goes to the dev resolver on a Mac (LinkVideoResolver,
-// Tools/link-resolver), which downloads the real video with yt-dlp. If that fails,
-// the sheet says why and keeps the upload row as the fallback.
+// off, a TikTok link is resolved on the phone (TikTokLinkResolver reads the TikTok
+// page and downloads its MP4), with no server. If that fails, or the link is
+// Instagram or YouTube, the sheet says why and keeps the upload row as the fallback.
 
 import AVFoundation
 import PhotosUI
@@ -26,9 +26,11 @@ struct MimicSheet: View {
     @State private var linkState: LinkState = .idle
 
     private var linkIsRecognized: Bool { VideoLink.isRecognized(link) }
-    /// Real download through the resolver. DemoMode keeps the offline demo video.
+    /// Real download from TikTok. DemoMode keeps the offline demo video.
     private var usesResolver: Bool { !AppConfig.isDemoMode }
-    private let resolver = LinkVideoResolver()
+    /// Shared so the page request and the video download use the same cookies.
+    private static let resolver = TikTokLinkResolver()
+    private var resolver: TikTokLinkResolver { Self.resolver }
 
     var body: some View {
         VStack(spacing: DS.Spacing.m) {
