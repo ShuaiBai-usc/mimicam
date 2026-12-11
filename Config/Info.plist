@@ -4,6 +4,15 @@
 <dict>
 	<key>GeminiAPIKey</key>
 	<string>$(GEMINI_API_KEY)</string>
+	<key>LinkResolverURL</key>
+	<string>$(LINK_RESOLVER_URL)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>mimicam connects to the link import server on your Mac to download videos from pasted links.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Sora-Bold.ttf</string>

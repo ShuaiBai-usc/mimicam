@@ -30,6 +30,18 @@ enum AppConfig {
         return value
     }
 
+    /// Dev link resolver (Tools/link-resolver/resolver.py) that downloads TikTok,
+    /// Instagram and YouTube videos from a pasted link. Set LINK_RESOLVER_URL in
+    /// Config/Secrets.xcconfig; the default in Base.xcconfig is http://localhost:8787,
+    /// which only the simulator can reach. Nil when unset.
+    static var linkResolverURL: URL? {
+        let value = (Bundle.main.object(forInfoDictionaryKey: "LinkResolverURL") as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !value.hasPrefix("$("), let url = URL(string: value), url.host() != nil
+        else { return nil }
+        return url
+    }
+
     /// The value in Config/Secrets.example.xcconfig.
     private static let placeholderKey = "paste-your-key-here"
 
