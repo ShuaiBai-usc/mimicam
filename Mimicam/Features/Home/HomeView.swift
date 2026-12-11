@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(\.services) private var services
     @Environment(AppRouter.self) private var router
     @State private var projects: [Project] = []
+    @State private var projectRequest: ProjectRequest?
 
     var body: some View {
         ScrollView {
@@ -28,7 +29,12 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
         .background(DS.Palette.paper)
         .toolbar(.hidden, for: .navigationBar)
-        .task { projects = await services.store.loadAll() }
+        .task { await reload() }
+        .projectRequests($projectRequest) { Task { await reload() } }
+    }
+
+    private func reload() async {
+        projects = await services.store.loadAll()
     }
 
     /// The Figma frame also has a "C" avatar on the right. It is left out on
@@ -66,6 +72,7 @@ struct HomeView: View {
                 RecentProjectCard(project: project) {
                     router.open(.shotList(projectID: project.id))
                 }
+                .projectContextMenu(project, request: $projectRequest)
             }
             if projects.count == 1 {
                 Color.clear.frame(maxWidth: .infinity)

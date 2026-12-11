@@ -13,6 +13,7 @@ struct MyShotsView: View {
     @State private var mode: Mode = .projects
     @State private var projectFilter: ProjectFilter = .all
     @State private var shotFilter: ShotFilter?
+    @State private var projectRequest: ProjectRequest?
 
     var body: some View {
         ScrollView {
@@ -34,7 +35,12 @@ struct MyShotsView: View {
         .navigationDestination(for: ShotDetailRoute.self) { ShotDetailView(route: $0) }
         .navigationDestination(for: LibrarySearchRoute.self) { _ in LibrarySearchView() }
         // Runs each time the tab appears, so projects made during this run show up.
-        .task { projects = await services.store.loadAll() }
+        .task { await reload() }
+        .projectRequests($projectRequest) { Task { await reload() } }
+    }
+
+    private func reload() async {
+        projects = await services.store.loadAll()
     }
 
     private var header: some View {
@@ -67,6 +73,8 @@ struct MyShotsView: View {
                 ProjectRow(project: project) {
                     router.open(.shotList(projectID: project.id))
                 }
+                // Long-press: Rename, Delete project.
+                .projectContextMenu(project, request: $projectRequest)
             }
         }
     }

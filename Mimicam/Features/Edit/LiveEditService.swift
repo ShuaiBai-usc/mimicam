@@ -5,8 +5,9 @@
 // in the original, from the kept take when there is one, and from the original clip
 // otherwise. The edit has the original's shape (portrait, landscape or square, 1080 on
 // the short side). Every piece is first rendered to that size, so clips from different
-// phones and orientations line up, then the pieces are joined in shot order under the
-// original's sound.
+// phones and orientations line up, then the pieces are joined in shot order. Each piece
+// carries the original's sound from the same moment, so a project made from only some
+// of the shots still has its sound in sync.
 
 import AVFoundation
 import CoreImage
@@ -31,24 +32,28 @@ final class LiveEditService: EditService {
         let firstTake = project.analysis.shots.lazy.compactMap { Self.keptTake(for: $0, in: project) }.first
         let size = await Self.renderSize(for: reference ?? firstTake.map { URL(fileURLWithPath: $0.videoPath) })
 
-        var pieces: [URL] = []
+        /// Each piece with the second of the original its sound starts at.
+        var pieces: [(url: URL, soundFrom: Double)] = []
         for shot in project.analysis.shots {
             if let take = Self.keptTake(for: shot, in: project) {
                 let url = URL(fileURLWithPath: take.videoPath)
                 let length = min(shot.duration, await Self.duration(of: url))
                 if length > 0 {
-                    pieces.append(try await Self.renderPiece(of: url, from: 0, length: length,
-                                                             to: folder.appendingPathComponent("\(shot.index)-take.mp4"), size: size))
+                    pieces.append((try await Self.renderPiece(of: url, from: 0, length: length,
+                                                              to: folder.appendingPathComponent("\(shot.index)-take.mp4"), size: size),
+                                   shot.start))
                 }
                 // A take shorter than its shot: the original fills the rest, so the cuts stay put.
                 if let reference, shot.duration - length > 0.05 {
-                    pieces.append(try await Self.renderPiece(of: reference, from: shot.start + length,
-                                                             length: shot.duration - length,
-                                                             to: folder.appendingPathComponent("\(shot.index)-rest.mp4"), size: size))
+                    pieces.append((try await Self.renderPiece(of: reference, from: shot.start + length,
+                                                              length: shot.duration - length,
+                                                              to: folder.appendingPathComponent("\(shot.index)-rest.mp4"), size: size),
+                                   shot.start + length))
                 }
             } else if let reference {
-                pieces.append(try await Self.renderPiece(of: reference, from: shot.start, length: shot.duration,
-                                                         to: folder.appendingPathComponent("\(shot.index)-original.mp4"), size: size))
+                pieces.append((try await Self.renderPiece(of: reference, from: shot.start, length: shot.duration,
+                                                          to: folder.appendingPathComponent("\(shot.index)-original.mp4"), size: size),
+                               shot.start))
             }
             // DESIGN-GAP: no take and no reference video (the demo video is not bundled yet):
             // the shot is left out rather than shown as black.
@@ -121,20 +126,24 @@ final class LiveEditService: EditService {
         return try await export(asset, videoComposition: composition, timeRange: range, withSound: false, to: output)
     }
 
-    /// Joins the pieces in order; the original's sound runs underneath for the same length.
-    static func join(_ pieces: [URL], sound: URL?, to output: URL) async throws -> URL {
+    /// Joins the pieces in order. Under each piece runs the original's sound from `soundFrom`
+    /// for the piece's length; for a project with every shot this is the original's sound unbroken.
+    static func join(_ pieces: [(url: URL, soundFrom: Double)], sound: URL?, to output: URL) async throws -> URL {
         let composition = AVMutableComposition()
         guard let video = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
         else { throw EditError.exportFailed }
         // The source assets must outlive the export: a composition only points into them.
         var sources: [AVURLAsset] = []
         var cursor = CMTime.zero
+        /// Where each piece sits in the edit, and where its sound starts in the original.
+        var placed: [(at: CMTime, length: CMTime, soundFrom: CMTime)] = []
         for piece in pieces {
-            let asset = AVURLAsset(url: piece)
+            let asset = AVURLAsset(url: piece.url)
             sources.append(asset)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else { continue }
             let length = try await asset.load(.duration)
             try video.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: track, at: cursor)
+            placed.append((cursor, length, CMTime(seconds: piece.soundFrom, preferredTimescale: 600)))
             cursor = cursor + length
         }
         if let sound {
@@ -143,12 +152,15 @@ final class LiveEditService: EditService {
             if let track = try? await asset.loadTracks(withMediaType: .audio).first,
                let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
                 let available = try await asset.load(.duration)
-                do {
-                    try audio.insertTimeRange(CMTimeRange(start: .zero, duration: CMTimeMinimum(cursor, available)),
-                                              of: track, at: .zero)
-                } catch {
-                    composition.removeTrack(audio)
+                var inserted = false
+                for piece in placed where piece.soundFrom < available {
+                    let length = CMTimeMinimum(piece.length, available - piece.soundFrom)
+                    if (try? audio.insertTimeRange(CMTimeRange(start: piece.soundFrom, duration: length),
+                                                   of: track, at: piece.at)) != nil {
+                        inserted = true
+                    }
                 }
+                if !inserted { composition.removeTrack(audio) }
             }
         }
         let url = try await export(composition, videoComposition: nil, timeRange: nil, withSound: true, to: output)
