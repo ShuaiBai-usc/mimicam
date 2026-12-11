@@ -183,7 +183,9 @@ struct TikTokLinkResolver {
     /// Downloads the first MP4 address that gives a real video into the temporary folder.
     func download(_ video: ResolvedLinkVideo) async throws -> URL {
         var lastError: LinkImportError = .pageChanged
-        for candidate in video.candidates {
+        // The phone page lists only 1 or 2 addresses and a CDN hiccup now and then
+        // fails one, so the whole list gets a second pass.
+        for candidate in video.candidates + video.candidates {
             try Task.checkCancellation()
             var request = URLRequest(url: candidate)
             request.timeoutInterval = 60
