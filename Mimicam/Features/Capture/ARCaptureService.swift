@@ -8,12 +8,15 @@
 //   the pitch of the camera's forward axis; negative points down, as in the contract.
 //   With no table found, the origin sits 0.75 m above the floor (P2's no-table rule).
 //   Readings are smoothed with a 0.25 s time constant (about a 0.5 s window).
+// Self-shoot mode: while on, Vision looks for people about 5 times a second, and
+// `isStill` tells when the phone has been put on a stand (see CaptureView).
 // Outdoors (P4-07) the session uses .gravityAndHeading, so -z is true north and the
 // camera heading comes straight from the camera's forward axis.
 
 import ARKit
 import Observation
 import UIKit
+import Vision
 
 struct PoseReading: Equatable {
     /// Meters from the table top (the contract's origin) up to the phone.
@@ -54,6 +57,12 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     private(set) var sceneState: SceneState = .none
     /// Digital zoom the plan's lens needs on this phone's camera (1 = none).
     private(set) var lensZoom: Double = 1
+    /// Self-shoot mode: people Vision found in the latest checked frame, while people
+    /// detection is on. Normalized rects in the captured image, Vision's convention
+    /// (origin bottom left).
+    private(set) var people: [CGRect] = []
+    /// The phone has stayed put for about a second (it is on a stand).
+    private(set) var isStill = false
     /// The saved space Capture is looking for, if the user picked one instead of scanning.
     private(set) var savedSpaceName: String?
     /// Its photo, shown while ARKit looks for it so the user knows where to point.
@@ -136,6 +145,12 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     /// it again in a loaded world map takes longer than in the scan's own session.
     @ObservationIgnored private var relocalizeLimit: TimeInterval = 12
     private static let sameSessionTimeout: TimeInterval = 12
+    // Self-shoot mode (see setDetectsPeople and updateStillness), on `queue`.
+    @ObservationIgnored private var detectsPeopleOnQueue = false
+    @ObservationIgnored private var peopleBusy = false
+    @ObservationIgnored private var lastPeople: TimeInterval = 0
+    @ObservationIgnored private var recentPoses: [(time: TimeInterval, position: SIMD3<Float>, forward: SIMD3<Float>)] = []
+    @ObservationIgnored private var stillOnQueue = false
     private static let savedMapTimeout: TimeInterval = 30
 
     // MARK: Session
@@ -157,9 +172,12 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         let timeout = worldMap != nil ? Self.savedMapTimeout : Self.sameSessionTimeout
         sceneLink = link
         sceneState = link == nil ? .none : .relocalizing
+        people = []
+        isStill = false
         queue.async {
             self.outdoorOnQueue = outdoor
             self.resetReadings()
+            self.detectsPeopleOnQueue = false
             self.sceneActive = link != nil
             self.sceneFloor = link?.floorY ?? -0.75
             self.sceneHasTable = link?.hasTable ?? true
@@ -264,6 +282,52 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         scanLink = link
     }
 
+    // MARK: Self-shoot mode
+
+    /// Look for people in the camera view (about 5 times a second) while on.
+    func setDetectsPeople(_ on: Bool) {
+        if !on { people = [] }
+        queue.async { self.detectsPeopleOnQueue = on }
+    }
+
+    /// Still = over the last second the phone moved under 1 cm and turned under 1.5°.
+    private func updateStillness(_ transform: simd_float4x4, now: TimeInterval) {
+        let position = SIMD3<Float>(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
+        let forward = -SIMD3<Float>(transform.columns.2.x, transform.columns.2.y, transform.columns.2.z)
+        recentPoses.append((now, position, forward))
+        recentPoses.removeAll { now - $0.time > 1.0 }
+        var still = false
+        if let first = recentPoses.first, now - first.time > 0.8 {
+            still = recentPoses.allSatisfy { pose in
+                simd_distance(pose.position, position) < 0.01
+                    && simd_dot(simd_normalize(pose.forward), simd_normalize(forward)) > cos(1.5 * Float.pi / 180)
+            }
+        }
+        guard still != stillOnQueue else { return }
+        stillOnQueue = still
+        DispatchQueue.main.async { self.isStill = still }
+    }
+
+    /// About 5 times a second, one request in flight, off the session queue.
+    private func detectPeopleIfDue(_ frame: ARFrame, now: TimeInterval) {
+        guard detectsPeopleOnQueue, !peopleBusy, now - lastPeople >= 0.2 else { return }
+        lastPeople = now
+        peopleBusy = true
+        let buffer = frame.capturedImage
+        matchQueue.async {
+            let request = VNDetectHumanRectanglesRequest()
+            request.upperBodyOnly = false
+            let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
+            try? handler.perform([request])
+            let rects = (request.results ?? []).filter { $0.confidence > 0.5 }.map(\.boundingBox)
+            self.queue.async {
+                self.peopleBusy = false
+                guard self.detectsPeopleOnQueue else { return }
+                DispatchQueue.main.async { self.people = rects }
+            }
+        }
+    }
+
     /// The plan's lens, so takes and the preview are cropped to its field of view.
     func setLens(mm: Int?) {
         queue.async { self.targetLensMM = mm.map(Double.init) }
@@ -309,6 +373,8 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         headingCos = Smoother()
         lumens = Smoother()
         kelvin = Smoother()
+        recentPoses = []
+        stillOnQueue = false
     }
 
     // MARK: CaptureService
@@ -383,8 +449,10 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
 
         updateLight(frame, dt: dt)
         scoreMatchIfDue(frame, now: now)
+        detectPeopleIfDue(frame, now: now)
 
         let transform = frame.camera.transform
+        updateStillness(transform, now: now)
         updateZoom(frame)
         var tracking = false
         if case .normal = frame.camera.trackingState { tracking = true }
