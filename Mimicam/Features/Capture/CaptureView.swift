@@ -15,6 +15,10 @@
 // - Scanned walls drawn as faint panels; "Look around your space" while the scanned
 //   room is being found again; a second pill when the shot does not fit the room.
 // - Digital zoom to the plan's lens (preview and take), no control for it.
+// - Self-shoot mode, only on fixed shots with a person on camera: a see-through
+//   stand-in at the person's spot, a height stepper for it, then once the phone is
+//   locked and still on a stand the ghost hides, a voice coach places the person
+//   ("Step onto the ring" …), and a spoken 3-2-1 countdown starts the take.
 //
 // In the simulator and in previews there is no AR: the mock guidance stream drives
 // the pill and the shot's thumbnail stands in for the camera.
@@ -45,6 +49,15 @@ struct CaptureView: View {
     /// The shot's plan with the camera path kept clear of the walls this session knows.
     @State private var fit: GuideFit.Result?
     @State private var fitShotID: UUID?
+    // Self-shoot mode (see `soloEligible`).
+    @AppStorage("mimicam.standInHeightCM") private var standInHeightCM = 170
+    @State private var isPerforming = false
+    @State private var cue: SoloCue?
+    @State private var countdown: Int?
+    @State private var performTimer: Task<Void, Never>?
+    @State private var holdTimer: Task<Void, Never>?
+    @State private var countdownTask: Task<Void, Never>?
+    @State private var coach = VoiceCoach()
 
     enum Phase: Equatable {
         case aligning
@@ -66,12 +79,34 @@ struct CaptureView: View {
 
     private var isMovingShot: Bool { shot.map { ShotPath.isMoving($0.plan) } ?? false }
 
+    /// Self-shoot mode is for shots where someone is on camera and the camera does not
+    /// move: the phone can stand on a tripod while the person (often the user) steps
+    /// in. A moving shot needs a hand on the phone, and a shot of props needs no one
+    /// placed, so both keep the normal guide.
+    private var soloEligible: Bool {
+        guard live != nil, let plan = shot?.plan else { return false }
+        return plan.subjects.contains { $0.kind == .person } && !ShotPath.isMoving(plan)
+    }
+
+    /// The phone is lined up and resting: on a stand, not in a hand.
+    private var performReady: Bool {
+        soloEligible && isLocked && (live?.isStill ?? false) && phase == .aligning && !isRehearsing
+    }
+
     var body: some View {
         ZStack {
             cameraLayer
-            if live != nil, guide.hasFrame {
+            if live != nil, guide.hasFrame, !isPerforming {
                 ScreenFrame(isLocked: isLocked || (isRecording && guide.isAligned))
                     .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+            if let countdown {
+                // DESIGN-GAP: no frame for the self-shoot countdown.
+                Text("\(countdown)")
+                    .font(DS.Typography.hero)
+                    .foregroundStyle(DS.Palette.paper)
+                    .contentTransition(.numericText())
                     .allowsHitTesting(false)
             }
             if phase == .aligning, !isRehearsing, let angle = guide.offscreenAngle {
@@ -83,6 +118,9 @@ struct CaptureView: View {
                 if phase == .aligning, let fitText {
                     InstructionPill(text: fitText, systemImage: "exclamationmark.triangle.fill")
                         .padding(.top, DS.Spacing.xs)
+                }
+                if phase == .aligning, soloEligible, !isPerforming, guide.hasFrame {
+                    heightStepper.padding(.top, DS.Spacing.xs)
                 }
                 Spacer()
                 bottomBar
@@ -98,13 +136,29 @@ struct CaptureView: View {
         .onDisappear {
             rehearsal?.cancel()
             lockTimer?.cancel()
+            endPerforming()
+            coach.stop()
             live?.stop()
         }
         .onChange(of: shot?.id) { _, _ in
+            endPerforming()
             refit(reset: true)
             live?.setLens(mm: shot?.plan.lensMM)
             stopRehearsal()
+            updateSoloVisibility()
         }
+        .onChange(of: performReady) { _, ready in updatePerformTimer(ready) }
+        .onChange(of: live?.isStill) { _, still in
+            // Picked up again: back to lining up.
+            if still == false, isPerforming, phase == .aligning { endPerforming() }
+        }
+        .onChange(of: live?.people) { _, people in
+            if isPerforming { guide.setPeople(people) }
+        }
+        .onChange(of: guide.personFit) { _, fit in
+            if isPerforming { updateCue(fit) }
+        }
+        .onChange(of: standInHeightCM) { _, cm in guide.setStandInHeight(Double(cm) / 100) }
         .onChange(of: live?.sceneState) { _, state in
             guide.setScene(state == .linked ? live?.sceneLink : nil)
             // A new world (scan found, or fell back to planes): fit from scratch.
@@ -179,7 +233,12 @@ struct CaptureView: View {
     private var topPill: some View {
         switch phase {
         case .aligning:
-            if isRehearsing {
+            if isPerforming {
+                let current = cue ?? .stepIn
+                InstructionPill(text: countdown != nil ? "Get ready" : current.text,
+                                systemImage: current.systemImage,
+                                style: current == .holdStill ? .signal : .dark)
+            } else if isRehearsing {
                 InstructionPill(text: "Watch the move", systemImage: "play.fill", style: .signal)
             } else if live != nil {
                 livePill
@@ -238,6 +297,21 @@ struct CaptureView: View {
         } else {
             InstructionPill(text: "Line up the frames", systemImage: "rectangle.dashed")
         }
+    }
+
+    /// DESIGN-GAP: sets the stand-in's height to the person who will be on camera, so
+    /// the coach's "closer / back" matches their real size in the frame.
+    private var heightStepper: some View {
+        HStack(spacing: DS.Spacing.s) {
+            Image(systemName: "figure.stand")
+            Text("Stand-in \(standInHeightCM) cm").font(DS.Typography.label)
+            Stepper("Stand-in height", value: $standInHeightCM, in: 100...220, step: 5)
+                .labelsHidden()
+        }
+        .foregroundStyle(DS.Palette.paper)
+        .padding(.horizontal, DS.Spacing.m)
+        .padding(.vertical, DS.Spacing.xs)
+        .background(DS.Palette.scrim, in: Capsule())
     }
 
     /// With the ghost drawn, Match % is how close the phone is to the ghost's pose. The
@@ -388,7 +462,7 @@ struct CaptureView: View {
             isLocked = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             // First lock on a moving shot: show the move once (twice round).
-            if isMovingShot, rehearsedShotID != shot?.id {
+            if isMovingShot, !soloEligible, rehearsedShotID != shot?.id {
                 rehearsedShotID = shot?.id
                 startRehearsal()
             }
@@ -415,6 +489,79 @@ struct CaptureView: View {
         guide.setMode(.align)
     }
 
+    // MARK: Self-shoot
+
+    private func updateSoloVisibility() {
+        guide.setVisibility(standIn: soloEligible && !isPerforming, ghost: !isPerforming)
+    }
+
+    /// Ready for a full second (locked and resting) before switching to the coach, so
+    /// a helper who holds the phone steady for a moment does not trigger it.
+    private func updatePerformTimer(_ ready: Bool) {
+        performTimer?.cancel()
+        guard ready, !isPerforming else { return }
+        performTimer = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, performReady else { return }
+            startPerforming()
+        }
+    }
+
+    private func startPerforming() {
+        isPerforming = true
+        cue = .stepIn
+        guide.setPeople([])
+        live?.setDetectsPeople(true)
+        updateSoloVisibility()
+        coach.say("Phone is set. " + SoloCue.stepIn.text, now: true)
+    }
+
+    private func endPerforming() {
+        performTimer?.cancel()
+        holdTimer?.cancel()
+        countdownTask?.cancel()
+        countdown = nil
+        cue = nil
+        guard isPerforming else { return }
+        isPerforming = false
+        live?.setDetectsPeople(false)
+        guide.setPeople(nil)
+        updateSoloVisibility()
+    }
+
+    /// One cue at a time; holding the "Hold still" spot for 1 s starts the countdown.
+    private func updateCue(_ fit: PersonFit?) {
+        guard phase == .aligning, countdown == nil else { return }
+        let next = SoloCue.from(fit)
+        if next != cue {
+            cue = next
+            holdTimer?.cancel()
+            if next == .holdStill {
+                holdTimer = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled, cue == .holdStill else { return }
+                    startCountdown()
+                }
+            }
+        }
+        coach.say(next.text)
+    }
+
+    private func startCountdown() {
+        countdownTask?.cancel()
+        countdownTask = Task { @MainActor in
+            for n in stride(from: 3, through: 1, by: -1) {
+                guard !Task.isCancelled else { return }
+                countdown = n
+                coach.say("\(n)", now: true)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            countdown = nil
+            startTake()
+        }
+    }
+
     // MARK: Work
 
     private func load() async {
@@ -427,6 +574,8 @@ struct CaptureView: View {
         live?.setLens(mm: shot?.plan.lensMM)
         guide.setFrame(live?.planFrame, floor: live?.floorOffset ?? -0.75)
         guide.setScene(live?.sceneState == .linked ? live?.sceneLink : nil)
+        guide.setStandInHeight(Double(standInHeightCM) / 100)
+        updateSoloVisibility()
     }
 
     private func runGuidance() async {
@@ -444,6 +593,11 @@ struct CaptureView: View {
         guard phase == .aligning, let shot else { return }
         stopRehearsal()
         lockTimer?.cancel()
+        // A take started by hand or by the countdown ends self-shoot coaching; the
+        // ghost stays hidden while performing so the person is not drawn over.
+        countdownTask?.cancel()
+        holdTimer?.cancel()
+        countdown = nil
         Task { @MainActor in
             let duration = max(1, shot.duration)
             let start = Date()
@@ -466,6 +620,7 @@ struct CaptureView: View {
                 clock.cancel()
                 guide.setMode(.align)
                 phase = .aligning
+                endPerforming()
                 errorMessage = "Something went wrong while recording. Try the take again."
             }
         }
@@ -490,6 +645,7 @@ struct CaptureView: View {
         project = updated
         phase = .aligning
         isLocked = false
+        endPerforming()
         router.open(.takeReview(projectID: updated.id, takeID: takeID))
     }
 }
