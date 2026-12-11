@@ -31,6 +31,7 @@ struct ResolvedLinkVideo: Equatable {
 
 enum LinkImportError: LocalizedError, Equatable {
     case notTikTok
+    case expiredLink
     case notAVideo
     case privateVideo
     case regionBlocked
@@ -42,6 +43,8 @@ enum LinkImportError: LocalizedError, Equatable {
         switch self {
         case .notTikTok:
             return "Only TikTok links can be imported for now. Save the video, then upload it."
+        case .expiredLink:
+            return "This TikTok link has expired. Copy it again from TikTok."
         case .notAVideo:
             return "This TikTok link isn't a video. Photo posts can't be imported."
         case .privateVideo:
@@ -96,6 +99,8 @@ struct TikTokLinkResolver {
         let (data, response) = try await load(request)
         let pageURL = response.url ?? url
         if pageURL.path.contains("/photo/") { throw LinkImportError.notAVideo }
+        // A dead short link lands on the TikTok home page.
+        if pageURL.path.isEmpty || pageURL.path == "/" { throw LinkImportError.expiredLink }
         if pageURL.path.hasPrefix("/login") { throw LinkImportError.privateVideo }
         guard let html = String(data: data, encoding: .utf8) else { throw LinkImportError.pageChanged }
         return try Self.parse(html: html, pageURL: pageURL)
@@ -107,9 +112,11 @@ struct TikTokLinkResolver {
               let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               let scope = root["__DEFAULT_SCOPE__"] as? [String: Any]
         else { throw LinkImportError.pageChanged }
-        guard let detail = scope["webapp.video-detail"] as? [String: Any] else {
-            throw LinkImportError.notAVideo
-        }
+        // The full page has webapp.video-detail. TikTok's lighter "reflow" page, which
+        // it serves to phone browsers, has the same item under another key with only
+        // playAddr and downloadAddr; both work.
+        guard let detail = (scope["webapp.video-detail"] ?? scope["webapp.reflow.video.detail"]) as? [String: Any]
+        else { throw LinkImportError.notAVideo }
 
         let status = (detail["statusCode"] as? NSNumber)?.intValue ?? 0
         switch status {
