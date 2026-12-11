@@ -6,6 +6,7 @@
 // The key comes from AppConfig.geminiAPIKey and is sent as a header,
 // never in the URL, so it does not end up in logs.
 
+import AVFoundation
 import Foundation
 
 enum GeminiError: LocalizedError {
@@ -58,6 +59,34 @@ struct GeminiFile: Decodable {
     let uri: String        // used as file_uri in generateContent
     let mimeType: String
     let state: String?     // PROCESSING, ACTIVE or FAILED
+    /// How Gemini should read the video; set by `uploadVideo` from the clip's length.
+    var sampling: VideoSampling = .geminiDefault
+
+    private enum CodingKeys: String, CodingKey { case name, uri, mimeType, state }
+}
+
+/// How many frames per second Gemini looks at, and how detailed each frame is.
+///
+/// Gemini samples 1 frame per second by default, so a shot shorter than about
+/// 1.5 s often gets one frame and is merged into its neighbor (a 1.3 s walk in
+/// the coffee demo video was). Short clips, which is most of TikTok, get more
+/// frames. Above 1 fps the frames drop to low resolution (66 instead of 258
+/// tokens each), so 4 fps costs about as many tokens as 1 fps did and the
+/// analysis time stays about the same.
+struct VideoSampling: Equatable {
+    var fps: Double
+    var lowResolution: Bool
+
+    static let geminiDefault = VideoSampling(fps: 1, lowResolution: false)
+
+    static func forDuration(_ seconds: Double?) -> VideoSampling {
+        guard let seconds, seconds > 0 else { return .geminiDefault }
+        switch seconds {
+        case ...30: return VideoSampling(fps: 4, lowResolution: true)
+        case ...60: return VideoSampling(fps: 2, lowResolution: true)
+        default: return .geminiDefault
+        }
+    }
 }
 
 final class GeminiClient {
@@ -73,9 +102,14 @@ final class GeminiClient {
     /// How long to wait for Gemini to finish processing an uploaded video.
     private let processingTimeout: TimeInterval = 180
 
-    init(apiKey: String = AppConfig.geminiAPIKey, model: String = GeminiClient.defaultModel) {
+    /// Fixed sampling for every video, for comparing settings. Nil picks it from the clip's length.
+    private let samplingOverride: VideoSampling?
+
+    init(apiKey: String = AppConfig.geminiAPIKey, model: String = GeminiClient.defaultModel,
+         samplingOverride: VideoSampling? = nil) {
         self.apiKey = apiKey
         self.model = model
+        self.samplingOverride = samplingOverride
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 180    // one request (video generation can take a while)
         config.timeoutIntervalForResource = 300   // upload or generation end to end
@@ -123,8 +157,12 @@ final class GeminiClient {
             throw GeminiError.uploadFailed("unexpected upload response")
         }
 
-        // 3. Wait for processing.
-        return try await waitUntilActive(uploaded)
+        // 3. Wait for processing, and pick the frame rate from the clip's length.
+        async let active = waitUntilActive(uploaded)
+        let duration = try? await AVURLAsset(url: fileURL).load(.duration).seconds
+        var file = try await active
+        file.sampling = samplingOverride ?? .forDuration(duration.flatMap { $0.isFinite ? $0 : nil })
+        return file
     }
 
     private func waitUntilActive(_ file: GeminiFile) async throws -> GeminiFile {
@@ -157,10 +195,12 @@ final class GeminiClient {
 
     /// Asks Gemini about an uploaded file and returns the raw JSON text of the answer.
     func generateJSON(file: GeminiFile, prompt: String, schema: [String: Any]) async throws -> Data {
-        try await generateJSON(parts: [
-            ["file_data": ["mime_type": file.mimeType, "file_uri": file.uri]],
-            ["text": prompt],
-        ], schema: schema)
+        var video: [String: Any] = ["file_data": ["mime_type": file.mimeType, "file_uri": file.uri]]
+        if file.sampling.fps != VideoSampling.geminiDefault.fps {
+            video["video_metadata"] = ["fps": file.sampling.fps]
+        }
+        return try await generateJSON(parts: [video, ["text": prompt]], schema: schema,
+                                      lowResolution: file.sampling.lowResolution)
     }
 
     /// Text-only call, used by plan adaptation (P2-05).
@@ -168,14 +208,15 @@ final class GeminiClient {
         try await generateJSON(parts: [["text": prompt]], schema: schema)
     }
 
-    private func generateJSON(parts: [[String: Any]], schema: [String: Any]) async throws -> Data {
+    private func generateJSON(parts: [[String: Any]], schema: [String: Any],
+                              lowResolution: Bool = false) async throws -> Data {
         guard !apiKey.isEmpty else { throw GeminiError.missingAPIKey }
         var request = URLRequest(url: baseURL.appending(path: "v1beta/models/\(model):generateContent"))
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let content: [String: Any] = ["role": "user", "parts": parts]
-        let generationConfig: [String: Any] = [
+        var generationConfig: [String: Any] = [
             "responseMimeType": "application/json",
             "responseSchema": schema,
             "temperature": 0.2,
@@ -183,6 +224,7 @@ final class GeminiClient {
             // analysis under 60 s). Raise to "medium" if plans get worse.
             "thinkingConfig": ["thinkingLevel": "low"],
         ]
+        if lowResolution { generationConfig["mediaResolution"] = "MEDIA_RESOLUTION_LOW" }
         let body: [String: Any] = ["contents": [content], "generationConfig": generationConfig]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await send(request)
