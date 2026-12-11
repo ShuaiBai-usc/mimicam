@@ -22,6 +22,7 @@ sources=(
   "$repo/Tools/demo-analyze/AppConfigShim.swift"
   "$repo/Mimicam/Features/Analysis/AnalysisPrompt.swift"
   "$repo/Mimicam/Features/Analysis/GeminiClient.swift"
+  "$repo/Mimicam/Shared/Models/Contract.swift"
 )
 flags=()
 resolver="$repo/Mimicam/Features/Import/TikTokLinkResolver.swift"
