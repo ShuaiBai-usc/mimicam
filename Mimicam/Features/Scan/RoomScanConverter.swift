@@ -98,9 +98,7 @@ enum RoomScanConverter {
                 minX = min(minX, end.x); maxX = max(maxX, end.x)
                 minZ = min(minZ, end.z); maxZ = max(maxZ, end.z)
             }
-            planes.append(Plane(center: vec(center),
-                                size: Vec3(x: Double(abs(direction.x) * width), y: Double(height),
-                                           z: Double(abs(direction.z) * width))))
+            planes.append(Plane(center: vec(center), size: wallSize(direction: direction, width: width, height: height)))
         }
 
         let size: Vec3
@@ -133,6 +131,18 @@ enum RoomScanConverter {
     }
 
     // MARK: Math
+
+    /// A wall's extent along the plan axes. The plan adapter (P2's RoomBounds) only
+    /// treats a plane as a wall when one of its x or z sizes is under 5 cm, so a wall
+    /// a few degrees off the table's axes was ignored and the camera was kept inside a
+    /// made-up box around the table instead, often beyond the real wall. Walls within
+    /// 12° of an axis are reported as lying exactly along it.
+    private static func wallSize(direction: SIMD3<Float>, width: Float, height: Float) -> Vec3 {
+        let snap: Float = 0.21 // sin 12°
+        var x = abs(direction.x) * width, z = abs(direction.z) * width
+        if abs(direction.x) < snap { x = 0; z = width } else if abs(direction.z) < snap { x = width; z = 0 }
+        return Vec3(x: Double(x), y: Double(height), z: Double(z))
+    }
 
     /// Meters from `point` along `direction` (floor plan) to the first wall; very far if none.
     private static func clearance(from point: SIMD2<Float>, toward direction: SIMD2<Float>,
