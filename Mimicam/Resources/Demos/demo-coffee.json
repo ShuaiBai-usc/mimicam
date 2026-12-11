@@ -1,0 +1,535 @@
+{
+  "duration": 8,
+  "shots": [
+    {
+      "end": 1.73,
+      "index": 1,
+      "plan": {
+        "camera": {
+          "position": {
+            "x": 0,
+            "y": 0.35,
+            "z": 0.5
+          },
+          "tiltDeg": -15
+        },
+        "lensMM": 26,
+        "lights": [
+          {
+            "gear": "window",
+            "intensity": 0.85,
+            "note": "Large window on the right, about 120 cm away, cool daylight.",
+            "position": {
+              "x": 1.2,
+              "y": 0.6,
+              "z": -0.5
+            },
+            "role": "key"
+          },
+          {
+            "gear": "reflector",
+            "intensity": 0.35,
+            "note": "Reflector on the left, about 80 cm away, soft neutral fill.",
+            "position": {
+              "x": -0.8,
+              "y": 0.2,
+              "z": 0.4
+            },
+            "role": "fill"
+          },
+          {
+            "gear": "ledPanel",
+            "intensity": 0.4,
+            "note": "LED panel behind the desk, about 90 cm away, warm.",
+            "position": {
+              "x": -0.5,
+              "y": 0.5,
+              "z": -0.9
+            },
+            "role": "rim"
+          },
+          {
+            "gear": "lamp",
+            "intensity": 0.5,
+            "note": "Glowing orb lamp on the shelf, about 120 cm away, warm.",
+            "position": {
+              "x": -0.6,
+              "y": 0.7,
+              "z": -1.2
+            },
+            "role": "practical"
+          }
+        ],
+        "move": {
+          "distance": 0.3,
+          "duration": 1.73,
+          "end": {
+            "position": {
+              "x": 0,
+              "y": 0.32,
+              "z": 0.2
+            },
+            "tiltDeg": -20
+          },
+          "type": "pushIn"
+        },
+        "setupSteps": [
+          "Open the window curtains on the right for natural light.",
+          "Turn on the warm orb lamp on the shelf.",
+          "Stand about 1 m in front of the desk with the phone at chest height.",
+          "Lift the iced coffee into the frame about 40 cm in front of the phone."
+        ],
+        "shotType": "medium",
+        "subjects": [
+          {
+            "kind": "prop",
+            "label": "Iced coffee cup",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "kind": "person",
+            "label": "Your hand",
+            "position": {
+              "x": 0.05,
+              "y": -0.05,
+              "z": 0.05
+            },
+            "removable": false
+          }
+        ]
+      },
+      "start": 0,
+      "summary": "Raising the iced coffee toward the desk",
+      "surface": "none"
+    },
+    {
+      "end": 3.07,
+      "index": 2,
+      "plan": {
+        "camera": {
+          "position": {
+            "x": 0.2,
+            "y": 0.55,
+            "z": 1.2
+          },
+          "tiltDeg": -55
+        },
+        "lensMM": 26,
+        "lights": [
+          {
+            "gear": "window",
+            "intensity": 0.85,
+            "note": "Large window on the right, about 120 cm away, cool daylight.",
+            "position": {
+              "x": 1.2,
+              "y": 0.6,
+              "z": -0.5
+            },
+            "role": "key"
+          },
+          {
+            "gear": "reflector",
+            "intensity": 0.35,
+            "note": "Reflector on the left, about 80 cm away, soft neutral fill.",
+            "position": {
+              "x": -0.8,
+              "y": 0.2,
+              "z": 0.4
+            },
+            "role": "fill"
+          },
+          {
+            "gear": "ledPanel",
+            "intensity": 0.4,
+            "note": "LED panel behind the desk, about 90 cm away, warm.",
+            "position": {
+              "x": -0.5,
+              "y": 0.5,
+              "z": -0.9
+            },
+            "role": "rim"
+          },
+          {
+            "gear": "lamp",
+            "intensity": 0.5,
+            "note": "Glowing orb lamp on the shelf, about 120 cm away, warm.",
+            "position": {
+              "x": -0.6,
+              "y": 0.7,
+              "z": -1.2
+            },
+            "role": "practical"
+          }
+        ],
+        "move": {
+          "distance": 0.8,
+          "duration": 1.34,
+          "end": {
+            "position": {
+              "x": 0.1,
+              "y": 0.5,
+              "z": 0.4
+            },
+            "tiltDeg": -60
+          },
+          "type": "pushIn"
+        },
+        "setupSteps": [
+          "Start about 1.2 m from the desk with the phone at chest height.",
+          "Point the phone down at the iced coffee in your other hand.",
+          "Walk slowly to the desk, keeping the cup low in the frame.",
+          "Stop when the keyboard fills the top of the frame."
+        ],
+        "shotType": "medium",
+        "subjects": [
+          {
+            "kind": "prop",
+            "label": "Iced coffee cup",
+            "position": {
+              "x": 0.15,
+              "y": 0.1,
+              "z": 0.8
+            },
+            "removable": false
+          },
+          {
+            "kind": "person",
+            "label": "Your hand",
+            "position": {
+              "x": 0.2,
+              "y": 0.1,
+              "z": 0.8
+            },
+            "removable": false
+          }
+        ]
+      },
+      "start": 1.73,
+      "summary": "Carrying the coffee over to the desk",
+      "surface": "none"
+    },
+    {
+      "end": 5.57,
+      "index": 3,
+      "plan": {
+        "camera": {
+          "position": {
+            "x": 0,
+            "y": 0.18,
+            "z": 0.35
+          },
+          "tiltDeg": -20
+        },
+        "lensMM": 26,
+        "lights": [
+          {
+            "gear": "window",
+            "intensity": 0.9,
+            "note": "Window light from the right, about 90 cm away, cool daylight.",
+            "position": {
+              "x": 0.9,
+              "y": 0.4,
+              "z": -0.2
+            },
+            "role": "key"
+          },
+          {
+            "gear": "reflector",
+            "intensity": 0.4,
+            "note": "White reflector on the left, about 60 cm away, soft fill.",
+            "position": {
+              "x": -0.6,
+              "y": 0.2,
+              "z": 0.3
+            },
+            "role": "fill"
+          },
+          {
+            "gear": "ledPanel",
+            "intensity": 0.3,
+            "note": "LED panel behind the cup, about 70 cm away, warm.",
+            "position": {
+              "x": 0.2,
+              "y": 0.35,
+              "z": -0.7
+            },
+            "role": "rim"
+          }
+        ],
+        "move": {
+          "distance": 0,
+          "duration": 2.5,
+          "end": {
+            "position": {
+              "x": 0,
+              "y": 0.18,
+              "z": 0.35
+            },
+            "tiltDeg": -20
+          },
+          "type": "staticShot"
+        },
+        "setupSteps": [
+          "Place the coaster in the center of the desk.",
+          "Position the keyboard about 20 cm in front of the coaster.",
+          "Hold the phone 35 cm from the coaster and 18 cm above the desk.",
+          "Set the iced coffee on the coaster and stir with the straw."
+        ],
+        "shotType": "close-up",
+        "subjects": [
+          {
+            "kind": "prop",
+            "label": "Iced coffee cup",
+            "position": {
+              "x": 0,
+              "y": 0.06,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "kind": "prop",
+            "label": "Coaster",
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "removable": false
+          },
+          {
+            "kind": "prop",
+            "label": "Keyboard",
+            "position": {
+              "x": -0.05,
+              "y": 0.02,
+              "z": 0.2
+            },
+            "removable": true
+          }
+        ]
+      },
+      "start": 3.07,
+      "summary": "Placing the coffee down and stirring it",
+      "surface": "table"
+    },
+    {
+      "end": 6.9,
+      "index": 4,
+      "plan": {
+        "camera": {
+          "position": {
+            "x": -0.8,
+            "y": 0.3,
+            "z": 1.1
+          },
+          "tiltDeg": -10
+        },
+        "lensMM": 24,
+        "lights": [
+          {
+            "gear": "window",
+            "intensity": 0.85,
+            "note": "Window on the right, about 130 cm away, cool daylight.",
+            "position": {
+              "x": 1.3,
+              "y": 0.6,
+              "z": 0
+            },
+            "role": "key"
+          },
+          {
+            "gear": "softbox",
+            "intensity": 0.35,
+            "note": "Softbox on the left, about 100 cm away, neutral.",
+            "position": {
+              "x": -1,
+              "y": 0.4,
+              "z": 0.8
+            },
+            "role": "fill"
+          },
+          {
+            "gear": "ledPanel",
+            "intensity": 0.3,
+            "note": "LED panel behind the monitor, about 80 cm away, warm.",
+            "position": {
+              "x": 0,
+              "y": 0.5,
+              "z": -0.8
+            },
+            "role": "rim"
+          },
+          {
+            "gear": "lamp",
+            "intensity": 0.6,
+            "note": "Glowing orb lamp on the shelf, about 70 cm above the desk, warm.",
+            "position": {
+              "x": -0.6,
+              "y": 0.7,
+              "z": -0.5
+            },
+            "role": "practical"
+          }
+        ],
+        "move": {
+          "distance": 0,
+          "duration": 1.33,
+          "end": {
+            "position": {
+              "x": -0.8,
+              "y": 0.3,
+              "z": 1.1
+            },
+            "tiltDeg": -10
+          },
+          "type": "staticShot"
+        },
+        "setupSteps": [
+          "Place the iced coffee cup on the desk to the right of the keyboard.",
+          "Turn on the monitor and the warm orb lamp on the shelf.",
+          "Stand about 110 cm from the desk and 80 cm to the left.",
+          "Hold the phone steady at 30 cm above desk height."
+        ],
+        "shotType": "wide",
+        "subjects": [
+          {
+            "kind": "prop",
+            "label": "Computer monitor",
+            "position": {
+              "x": 0,
+              "y": 0.25,
+              "z": -0.2
+            },
+            "removable": false
+          },
+          {
+            "kind": "prop",
+            "label": "Iced coffee cup",
+            "position": {
+              "x": 0.2,
+              "y": 0.06,
+              "z": 0.1
+            },
+            "removable": false
+          }
+        ]
+      },
+      "start": 5.57,
+      "summary": "Wide view of the desk setup",
+      "surface": "table"
+    },
+    {
+      "end": 8.0,
+      "index": 5,
+      "plan": {
+        "camera": {
+          "position": {
+            "x": -0.7,
+            "y": 0.25,
+            "z": 1.3
+          },
+          "tiltDeg": -5
+        },
+        "lensMM": 24,
+        "lights": [
+          {
+            "gear": "window",
+            "intensity": 0.85,
+            "note": "Window on the right, about 130 cm away, cool daylight.",
+            "position": {
+              "x": 1.3,
+              "y": 0.6,
+              "z": 0.2
+            },
+            "role": "key"
+          },
+          {
+            "gear": "softbox",
+            "intensity": 0.4,
+            "note": "Softbox on the left, about 110 cm away, warm.",
+            "position": {
+              "x": -1.1,
+              "y": 0.3,
+              "z": 0.9
+            },
+            "role": "fill"
+          },
+          {
+            "gear": "ledPanel",
+            "intensity": 0.35,
+            "note": "LED panel behind the desk, about 80 cm away, warm.",
+            "position": {
+              "x": 0.2,
+              "y": 0.6,
+              "z": -0.8
+            },
+            "role": "rim"
+          },
+          {
+            "gear": "lamp",
+            "intensity": 0.6,
+            "note": "Glowing orb lamp on the shelf, about 70 cm above the desk, warm.",
+            "position": {
+              "x": -0.7,
+              "y": 0.7,
+              "z": -0.5
+            },
+            "role": "practical"
+          }
+        ],
+        "move": {
+          "distance": 0,
+          "duration": 1.1,
+          "end": {
+            "position": {
+              "x": -0.7,
+              "y": 0.25,
+              "z": 1.3
+            },
+            "tiltDeg": -5
+          },
+          "type": "staticShot"
+        },
+        "setupSteps": [
+          "Place the phone on a tripod 130 cm from the desk and 70 cm to the left.",
+          "Set the phone height to 25 cm above desk level.",
+          "Sit in the desk chair facing the monitor.",
+          "Pick up the iced coffee and take a sip."
+        ],
+        "shotType": "wide",
+        "subjects": [
+          {
+            "kind": "person",
+            "label": "Person sitting",
+            "position": {
+              "x": 0.3,
+              "y": 0.1,
+              "z": 0.3
+            },
+            "removable": false
+          },
+          {
+            "kind": "prop",
+            "label": "Iced coffee cup",
+            "position": {
+              "x": 0.2,
+              "y": 0.25,
+              "z": 0.2
+            },
+            "removable": false
+          }
+        ]
+      },
+      "start": 6.9,
+      "summary": "Sitting at the desk drinking iced coffee",
+      "surface": "table"
+    }
+  ],
+  "title": "Desk coffee routine"
+}

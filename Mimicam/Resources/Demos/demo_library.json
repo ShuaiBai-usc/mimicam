@@ -1,0 +1,12 @@
+{
+  "videos" : [
+    {
+      "duration" : 8,
+      "links" : [
+        "https://www.tiktok.com/@maisyleighs/video/7205251047747570990"
+      ],
+      "sha256" : "77e2826c93867ed2e56bf6d81dc0378a92a73606ee35cef85cabef7504d65a93",
+      "slug" : "coffee"
+    }
+  ]
+}

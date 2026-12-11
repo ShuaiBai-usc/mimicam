@@ -2,8 +2,9 @@
 // Figma: Mimic a shot sheet (151:1095), link pasted (151:1223)
 // Keep the type name: the router uses it.
 //
-// Link import: with DemoMode on, any recognized TikTok, Instagram or YouTube link
-// plays the bundled demo video (PRD IM-4), so the demo runs offline. With DemoMode
+// Link import: with DemoMode on, a recognized TikTok, Instagram or YouTube link
+// opens its pre-analyzed copy from DemoLibrary when there is one, and the bundled
+// demo video otherwise (PRD IM-4), so the demo runs offline. With DemoMode
 // off, a TikTok link is resolved on the phone (TikTokLinkResolver reads the TikTok
 // page and downloads its MP4), with no server. If that fails, or the link is
 // Instagram or YouTube, the sheet says why and keeps the upload row as the fallback.
@@ -55,7 +56,7 @@ struct MimicSheet: View {
                 if usesResolver {
                     DetectedVideoRow(state: linkState)
                 } else {
-                    DetectedVideoRow(state: .demo)
+                    DetectedVideoRow(state: .demo, link: link)
                 }
                 Button(action: breakItDown) {
                     if case .downloading = linkState {
@@ -214,7 +215,7 @@ struct MimicSheet: View {
     }
 
     private func breakItDown() {
-        guard usesResolver else { return open(VideoLink.demoVideoURL) }
+        guard usesResolver else { return open(DemoLibrary.video(forLink: link)?.videoURL ?? VideoLink.demoVideoURL) }
         guard case .resolved(let video) = linkState else { return }
         linkState = .downloading(video)
         Task {
@@ -316,13 +317,15 @@ enum LinkState: Equatable {
 }
 
 /// The video behind a recognized link: thumbnail, title, length and shot count.
-/// In DemoMode every recognized link is the bundled demo video, so the row shows the
-/// demo's cached analysis. Otherwise it shows what the resolver found; the shot count
+/// In DemoMode a link in DemoLibrary shows its pre-analyzed video; any other recognized
+/// link is the bundled demo video, so the row shows the demo's cached analysis. Otherwise it shows what the resolver found; the shot count
 /// is unknown until Gemini has read the video, so only the length shows.
 private struct DetectedVideoRow: View {
     let state: LinkState
+    /// The pasted link, used in DemoMode to find its pre-analyzed video.
+    var link: String = ""
     @State private var demoThumbnail: UIImage?
-    private let analysis = MockData.analysis
+    @State private var analysis = MockData.analysis
 
     private var video: ResolvedLinkVideo? {
         switch state {
@@ -375,8 +378,11 @@ private struct DetectedVideoRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .task(id: state == .demo) {
-            if state == .demo { demoThumbnail = await Self.firstFrame(of: VideoLink.demoVideoURL) }
+        .task(id: state == .demo ? link : nil) {
+            guard state == .demo else { return }
+            let demo = DemoLibrary.video(forLink: link)
+            analysis = (try? demo?.analysis()) ?? MockData.analysis
+            demoThumbnail = await Self.firstFrame(of: demo?.videoURL ?? VideoLink.demoVideoURL)
         }
     }
 
