@@ -1,7 +1,8 @@
 // Owner: P1. Task card: Docs/tasks/P1-07.md
-// Figma: Profile (74:1664), My gear sheet (177:3090).
+// Figma: Profile (74:1664), My gear sheet (177:3090). Edit profile sheet: DESIGN-GAP.
 // Keep the type name: the router uses it.
 
+import PhotosUI
 import SwiftUI
 
 struct ProfileView: View {
@@ -11,6 +12,8 @@ struct ProfileView: View {
     @State private var gear: [GearKind] = MyGear.load()
     @State private var isEditingGear = false
     @State private var isDemoMode = AppConfig.isDemoMode
+    @State private var profile = MyProfile.load()
+    @State private var isEditingProfile = false
 
     /// Owned gear in the order of the My gear sheet.
     private var ownedGear: [GearKind] { GearDisplay.ownable.filter(gear.contains) }
@@ -47,30 +50,49 @@ struct ProfileView: View {
                 MyGear.save(edited)
             }
         }
+        .mimicamSheet(isPresented: $isEditingProfile, height: DS.Size.profileSheetHeight) {
+            EditProfileSheet(initial: profile) { edited in
+                profile = edited
+                edited.save()
+            }
+        }
     }
 
     // MARK: Me
 
-    /// DESIGN-GAP: the app has no accounts yet, so this shows the person from the Figma frame.
+    /// DESIGN-GAP: the app has no accounts, and Figma has no edit-profile design. The name,
+    /// username and photo are kept on the phone (`MyProfile`) and edited in a sheet opened
+    /// by tapping the row or its Edit button, which copies the My gear "Edit" button.
     private var me: some View {
         HStack(spacing: DS.Spacing.row) {
-            Text("AR")
-                .font(DS.Typography.title)
-                .tracking(DS.Tracking.sora * 22)
-                .foregroundStyle(DS.Palette.paper)
-                .frame(width: DS.Size.avatar, height: DS.Size.avatar)
-                .background(DS.Palette.ink, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: DS.Spacing.xs / 2) {
-                Text("Alex Rivera")
-                    .font(DS.Typography.name)
-                    .foregroundStyle(DS.Palette.ink)
-                Text("@alexmakes")
-                    .font(DS.Typography.subtitle)
-                    .foregroundStyle(DS.Palette.mute)
+            Button { isEditingProfile = true } label: {
+                HStack(spacing: DS.Spacing.row) {
+                    ProfileAvatar(profile: profile)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: DS.Spacing.xs / 2) {
+                        Text(profile.name)
+                            .font(DS.Typography.name)
+                            .foregroundStyle(DS.Palette.ink)
+                            .lineLimit(1)
+                        if !profile.username.isEmpty {
+                            Text("@\(profile.username)")
+                                .font(DS.Typography.subtitle)
+                                .foregroundStyle(DS.Palette.mute)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Edit profile")
+            Button("Edit") { isEditingProfile = true }
+                .font(DS.Typography.cardTitle)
+                .foregroundStyle(DS.Palette.signal)
+                .accessibilityLabel("Edit profile")
         }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Stats
@@ -141,6 +163,30 @@ struct ProfileView: View {
 }
 
 // MARK: - Parts
+
+/// 64 pt circle: the profile photo, or Ink with the initials when there is none.
+struct ProfileAvatar: View {
+    let profile: MyProfile
+
+    var body: some View {
+        Group {
+            if let photo = profile.photo {
+                Image(uiImage: photo)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Text(profile.initials)
+                    .font(DS.Typography.title)
+                    .tracking(DS.Tracking.sora * 22)
+                    .foregroundStyle(DS.Palette.paper)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(DS.Palette.ink)
+            }
+        }
+        .frame(width: DS.Size.avatar, height: DS.Size.avatar)
+        .clipShape(Circle())
+    }
+}
 
 /// Mist card with a Sora number and a label: "3 Projects".
 private struct StatCard: View {
@@ -258,6 +304,99 @@ struct MyGearSheet: View {
     }
 }
 
+// MARK: - Edit profile sheet (DESIGN-GAP)
+
+/// DESIGN-GAP: not in Figma. Built from the My gear sheet and the Rename form: SheetHeader,
+/// Mist fields, primary Save. Tap the photo to pick one from Photos. Save keeps the
+/// changes, the close button discards them.
+struct EditProfileSheet: View {
+    let initial: MyProfile
+    let onSave: (MyProfile) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var username = ""
+    @State private var photo: UIImage?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var isLoadingPhoto = false
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var draft: MyProfile {
+        MyProfile(name: trimmedName, username: MyProfile.cleanUsername(username), photo: photo)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.m) {
+            SheetHeader(title: "Edit profile") { dismiss() }
+            HStack(spacing: DS.Spacing.row) {
+                PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
+                    ProfileAvatar(profile: draft)
+                        .overlay {
+                            if isLoadingPhoto { ProgressView().tint(DS.Palette.paper) }
+                        }
+                }
+                .accessibilityLabel("Change photo")
+                VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                    PhotosPicker("Change photo", selection: $pickerItem, matching: .images, photoLibrary: .shared())
+                        .font(DS.Typography.cardTitle)
+                        .foregroundStyle(DS.Palette.signal)
+                    if photo != nil {
+                        Button("Remove photo") { photo = nil }
+                            .font(DS.Typography.label)
+                            .foregroundStyle(DS.Palette.mute)
+                    }
+                }
+            }
+            field("Name", text: $name)
+                .textContentType(.name)
+            field("Username", text: $username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.username)
+            Spacer(minLength: 0)
+            Button("Save") {
+                onSave(draft)
+                dismiss()
+            }
+            .buttonStyle(MimicamButtonStyle(kind: .primary))
+            .disabled(trimmedName.isEmpty || isLoadingPhoto)
+            .padding(.bottom, DS.Spacing.sheetBottom - DS.Spacing.screen)
+        }
+        .onAppear {
+            name = initial.name
+            username = initial.username
+            photo = initial.photo
+        }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task { await loadPhoto(item) }
+        }
+    }
+
+    private func field(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .font(DS.Typography.searchField)
+            .foregroundStyle(DS.Palette.ink)
+            .submitLabel(.done)
+            .padding(.horizontal, DS.Spacing.row)
+            .frame(height: DS.Size.buttonHeight)
+            .background(DS.Palette.mist, in: RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous))
+    }
+
+    @MainActor
+    private func loadPhoto(_ item: PhotosPickerItem) async {
+        isLoadingPhoto = true
+        defer {
+            isLoadingPhoto = false
+            pickerItem = nil
+        }
+        // DESIGN-GAP: a photo that fails to load leaves the current one in place, with no message.
+        guard let data = try? await item.loadTransferable(type: Data.self),
+              let image = UIImage(data: data) else { return }
+        photo = MyProfile.downscaled(image)
+    }
+}
+
 #Preview("Profile") {
     NavigationStack { ProfileView() }
         .environment(AppRouter())
@@ -267,5 +406,11 @@ struct MyGearSheet: View {
 #Preview("My gear sheet") {
     SheetContainer {
         MyGearSheet(initial: MockData.gear) { _ in }
+    }
+}
+
+#Preview("Edit profile sheet") {
+    SheetContainer {
+        EditProfileSheet(initial: .placeholder) { _ in }
     }
 }
