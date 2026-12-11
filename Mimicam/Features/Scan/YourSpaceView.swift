@@ -5,6 +5,7 @@
 // Deviations from Figma:
 // - The fourth tile is Light (P4-06, PRD SC-7) instead of Walls: RoomPlan has no wall color.
 // - The share button in the nav bar is left out: no share sheet is designed for it.
+// DESIGN-GAP: "Save this space" / "Saved as …" row under the banner (saved spaces).
 
 import SwiftUI
 
@@ -16,6 +17,10 @@ struct YourSpaceView: View {
     let sun: SunPosition.Reading?
     let goldenHour: String?
     let planChanged: Bool
+    /// The saved space this room is, if any.
+    var savedName: String? = nil
+    /// Offered when the room can be saved as a named space.
+    var onSave: (() -> Void)? = nil
     var onBack: () -> Void
     var onContinue: () -> Void
 
@@ -33,6 +38,7 @@ struct YourSpaceView: View {
                         }
                     }
                     banner
+                    saveRow
                 }
                 .padding(.horizontal, DS.Spacing.screen)
                 .padding(.top, DS.Spacing.s)
@@ -120,6 +126,24 @@ struct YourSpaceView: View {
         }
         .padding(DS.Spacing.sm)
         .background(DS.Palette.signalSoft, in: RoundedRectangle(cornerRadius: DS.Radius.suggestion))
+    }
+
+    @ViewBuilder
+    private var saveRow: some View {
+        if let savedName {
+            HStack(spacing: DS.Spacing.s) {
+                Image(systemName: "bookmark.fill").foregroundStyle(DS.Palette.ink)
+                Text("Saved as \(savedName)")
+                    .font(DS.Typography.label)
+                    .foregroundStyle(DS.Palette.ink)
+                Spacer(minLength: 0)
+            }
+            .padding(DS.Spacing.sm)
+            .background(DS.Palette.mist, in: RoundedRectangle(cornerRadius: DS.Radius.suggestion))
+        } else if let onSave {
+            Button("Save this space", action: onSave)
+                .buttonStyle(MimicamButtonStyle(kind: .secondary))
+        }
     }
 
     // MARK: Words

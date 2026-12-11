@@ -51,6 +51,12 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     private(set) var sceneState: SceneState = .none
     /// Digital zoom the plan's lens needs on this phone's camera (1 = none).
     private(set) var lensZoom: Double = 1
+    /// The saved space Capture is looking for, if the user picked one instead of scanning.
+    private(set) var savedSpaceName: String?
+    /// Its photo, shown while ARKit looks for it so the user knows where to point.
+    private(set) var savedSpacePhoto: UIImage?
+    /// ARKit could not find the saved space in time: the guide fell back to plane detection.
+    private(set) var savedSpaceMissed = false
 
     enum SceneState: Equatable {
         /// No scan, or the scan could not be found again: plane detection only.
@@ -107,8 +113,13 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     @ObservationIgnored private var scanLink: SceneLink?
     /// Bumped on every start and stop, so late callbacks cannot act on a newer run.
     @ObservationIgnored private var runGeneration = 0
-    /// Seconds to find the scanned room before falling back to plane detection.
-    private let relocalizeTimeout: TimeInterval = 12
+    /// A saved space's world map, loaded into the next indoor run (see useSavedSpace).
+    @ObservationIgnored private var pendingWorldMap: ARWorldMap?
+    /// Seconds to find the scanned room before falling back to plane detection. Finding
+    /// it again in a loaded world map takes longer than in the scan's own session.
+    @ObservationIgnored private var relocalizeLimit: TimeInterval = 12
+    private static let sameSessionTimeout: TimeInterval = 12
+    private static let savedMapTimeout: TimeInterval = 30
 
     // MARK: Session
 
@@ -116,10 +127,17 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         isOutdoor = outdoor
         let configuration = Self.configuration(outdoor: outdoor)
         runGeneration += 1
-        // Indoors right after a room scan, carry on in the scan's world. Every visit
-        // to a room starts with a scan, so there is no saved map to reload.
+        // Indoors right after a room scan, carry on in the scan's world. With a saved
+        // space, load its world map and let ARKit find the room again.
         let link = outdoor ? nil : scanLink
         if link == nil { scanLink = nil }
+        let worldMap = outdoor ? nil : pendingWorldMap
+        if worldMap != nil {
+            configuration.initialWorldMap = worldMap
+            pendingWorldMap = nil
+            savedSpaceMissed = false
+        }
+        let timeout = worldMap != nil ? Self.savedMapTimeout : Self.sameSessionTimeout
         sceneLink = link
         sceneState = link == nil ? .none : .relocalizing
         queue.async {
@@ -129,6 +147,7 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
             self.sceneFloor = link?.floorY ?? -0.75
             self.sceneHasTable = link?.hasTable ?? true
             self.sceneStarted = nil
+            self.relocalizeLimit = timeout
             self.sceneGaveUp = false
             self.lastSceneState = link == nil ? .none : .relocalizing
         }
@@ -137,12 +156,12 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         if link != nil {
             // Backstop in case no frames arrive to run the frame-based timeout.
             let generation = runGeneration
-            DispatchQueue.main.asyncAfter(deadline: .now() + relocalizeTimeout + 3) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout + 3) {
                 guard self.runGeneration == generation, self.sceneState == .relocalizing else { return }
                 self.queue.async { self.sceneGaveUp = true }
                 self.dropScene()
             }
-            session.run(configuration, options: [])
+            session.run(configuration, options: worldMap != nil ? [.resetTracking, .removeExistingAnchors] : [])
         } else {
             session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
         }
@@ -157,6 +176,7 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         sceneLink = nil
         sceneState = .none
         pose = nil
+        clearSavedSpace()
         session = ARSession()
         return session
     }
@@ -164,6 +184,47 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     /// Forget the scanned room (plane fallback, outdoors).
     func forgetScan() {
         scanLink = nil
+        clearSavedSpace()
+    }
+
+    /// Shoot in a saved space instead of scanning. With a world map, Capture's next
+    /// indoor run loads it and ARKit looks for the room in the camera view; once found,
+    /// the plan's origin anchor (saved in the map) places the guide where it was. Without
+    /// one (plane-fallback rooms), the guide uses plane detection as before.
+    func useSavedSpace(name: String, worldMap: ARWorldMap?, link: SceneLink?, photo: UIImage?) {
+        runGeneration += 1
+        session.pause()
+        pose = nil
+        guard let worldMap, let link,
+              worldMap.anchors.contains(where: { $0.name == SceneLinkStore.anchorName }) else {
+            forgetScan()
+            return
+        }
+        pendingWorldMap = worldMap
+        scanLink = link
+        savedSpaceName = name
+        savedSpacePhoto = photo
+        savedSpaceMissed = false
+    }
+
+    private func clearSavedSpace() {
+        pendingWorldMap = nil
+        savedSpaceName = nil
+        savedSpacePhoto = nil
+        savedSpaceMissed = false
+    }
+
+    /// The running session's world map, with the plan's origin anchor in it, for saving
+    /// the room just scanned. Nil when ARKit has not mapped enough yet.
+    func currentWorldMap() async -> ARWorldMap? {
+        await withCheckedContinuation { continuation in
+            session.getCurrentWorldMap { map, _ in continuation.resume(returning: map) }
+        }
+    }
+
+    /// A photo of what the camera sees now.
+    func snapshot() -> UIImage? {
+        SpacePhoto.make(from: session.currentFrame)
     }
 
     private static func configuration(outdoor: Bool) -> ARWorldTrackingConfiguration {
@@ -193,6 +254,7 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     /// The scan could not be found again: start over with plane detection.
     private func dropScene() {
         sceneState = .none
+        if savedSpaceName != nil { savedSpaceMissed = true }
         let configuration = Self.configuration(outdoor: false)
         queue.async {
             self.resetReadings()
@@ -301,7 +363,7 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
                 lastSceneState = state
                 DispatchQueue.main.async { self.sceneState = state }
             }
-            if state == .relocalizing, !sceneGaveUp, let started = sceneStarted, now - started > relocalizeTimeout {
+            if state == .relocalizing, !sceneGaveUp, let started = sceneStarted, now - started > relocalizeLimit {
                 sceneGaveUp = true
                 DispatchQueue.main.async { self.dropScene() }
                 return

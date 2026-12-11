@@ -194,8 +194,27 @@ struct CaptureView: View {
         if let turn = sunTurn {
             // Outdoors (P4-07): turn the whole setup toward the sun before lining up.
             InstructionPill(text: turn.text, arrow: turn.arrow, style: .dark)
+        } else if !guide.hasFrame, live?.sceneState == .relocalizing, let name = live?.savedSpaceName {
+            // Saved space (DESIGN-GAP: no frame): ARKit is matching the camera view to
+            // the saved world map. The photo shows the user where to look.
+            VStack(spacing: DS.Spacing.s) {
+                InstructionPill(text: "Finding \(name): look around slowly", systemImage: "viewfinder")
+                if let photo = live?.savedSpacePhoto {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: DS.Size.tileWidth, height: DS.Size.tileWidth * 4 / 3)
+                        .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
+                        .overlay(RoundedRectangle(cornerRadius: DS.Radius.thumb)
+                            .stroke(DS.Palette.paper, lineWidth: DS.Size.tileBorder))
+                        .accessibilityLabel("Where \(name) was scanned")
+                }
+            }
         } else if !guide.hasFrame, live?.sceneState == .relocalizing {
             InstructionPill(text: "Look around your space", systemImage: "viewfinder")
+        } else if !guide.hasFrame, live?.savedSpaceMissed == true, let name = live?.savedSpaceName {
+            // DESIGN-GAP: the saved space was not found; the guide uses plane detection.
+            InstructionPill(text: "Couldn't find \(name). Point the camera at the table", systemImage: "viewfinder")
         } else if !guide.hasFrame {
             InstructionPill(text: "Point the camera at the table", systemImage: "viewfinder")
         } else if isLocked {
