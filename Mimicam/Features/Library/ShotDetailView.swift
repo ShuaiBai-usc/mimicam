@@ -126,9 +126,9 @@ struct ShotDetailView: View {
 
     private var footer: some View {
         VStack(spacing: DS.Spacing.sPlus) {
-            // Scans the room only if this video has no room and gear yet (ShotSetup, P2).
+            // Every path into shooting scans the room first.
             Button("Shoot again") {
-                Task { router.open(await ShotSetup.route(for: route.shotID, in: route.projectID, services: services)) }
+                router.open(.scan(projectID: route.projectID, shotID: route.shotID))
             }
             .buttonStyle(MimicamButtonStyle(kind: .primary))
             Button("Open plan") {

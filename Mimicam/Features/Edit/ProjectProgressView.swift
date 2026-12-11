@@ -195,8 +195,8 @@ struct ProjectProgressView: View {
     }
 
     /// Next shot to film: the first one without a kept take, in shot order.
-    /// A planned shot goes to Scan and Gear check the first time, then straight to
-    /// its plan (ShotSetup, P2); an unplanned one goes to Analyzing first.
+    /// A planned shot goes to Scan (every route into Capture passes through Scan
+    /// and Gear check, PRD SC-1); an unplanned one goes to Analyzing first.
     private func shootNext(_ project: Project) {
         guard let next = ProgressFormat.nextShot(in: project) else { return }
         if ProgressFormat.state(of: next, in: project) == .readyToShoot {
@@ -207,7 +207,7 @@ struct ProjectProgressView: View {
     }
 
     private func shoot(_ shot: Shot) {
-        Task { router.open(await ShotSetup.route(for: shot.id, in: projectID, services: services)) }
+        router.open(.scan(projectID: projectID, shotID: shot.id))
     }
 
     private func analyze(_ shot: Shot) {
