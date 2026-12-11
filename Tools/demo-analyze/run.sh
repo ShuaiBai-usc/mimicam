@@ -10,7 +10,7 @@
 # --link   every link you will paste in the demo (short and full are both fine;
 #          a short TikTok link is expanded and the full one is added too)
 #
-# Key: GEMINI_API_KEY in the environment, or Config/Secrets.xcconfig.
+# Key: GEMINI_API_KEY in the environment, Config/Secrets.xcconfig or Config/Base.xcconfig.
 # Writes Mimicam/Resources/Demos/demo-<slug>.mp4, demo-<slug>.json and
 # updates demo_library.json. Rebuild the app afterwards; DemoMode picks them up.
 set -euo pipefail

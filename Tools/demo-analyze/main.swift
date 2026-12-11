@@ -50,20 +50,21 @@ func parse() -> Options {
 
 // MARK: - Key
 
-/// GEMINI_API_KEY from the environment, else from Config/Secrets.xcconfig.
+/// GEMINI_API_KEY from the environment, else from Config/Secrets.xcconfig,
+/// else from Config/Base.xcconfig (some machines keep it there uncommitted).
 func apiKey(repo: URL) -> String {
     if let env = ProcessInfo.processInfo.environment["GEMINI_API_KEY"], !env.isEmpty { return env }
-    let file = repo.appending(path: "Config/Secrets.xcconfig")
-    guard let text = try? String(contentsOf: file, encoding: .utf8) else {
-        fail("no GEMINI_API_KEY in the environment and no Config/Secrets.xcconfig")
-    }
-    for line in text.split(separator: "\n") {
-        let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        if parts.count == 2, parts[0] == "GEMINI_API_KEY", !parts[1].isEmpty, parts[1] != "paste-your-key-here" {
-            return parts[1]
+    for name in ["Config/Secrets.xcconfig", "Config/Base.xcconfig"] {
+        guard let text = try? String(contentsOf: repo.appending(path: name), encoding: .utf8) else { continue }
+        for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.count == 2, parts[0] == "GEMINI_API_KEY", !parts[1].isEmpty,
+               parts[1] != "paste-your-key-here", !parts[1].hasPrefix("$(") {
+                return parts[1]
+            }
         }
     }
-    fail("Config/Secrets.xcconfig has no GEMINI_API_KEY")
+    fail("no GEMINI_API_KEY in the environment, Config/Secrets.xcconfig or Config/Base.xcconfig")
 }
 
 // MARK: - Links
