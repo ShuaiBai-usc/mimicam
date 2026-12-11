@@ -40,7 +40,8 @@ struct AnalyzingView: View {
                 }
                 Spacer(minLength: 0)
                 Button("Continue") {
-                    router.open(.scan(projectID: project.id, shotID: shot.id))
+                    // Scan and Gear check once per video, then straight to the plan (ShotSetup).
+                    Task { router.open(await ShotSetup.route(for: shot.id, in: project.id, services: services)) }
                 }
                 .buttonStyle(MimicamButtonStyle(kind: .primary))
                 .disabled(!isReady)
