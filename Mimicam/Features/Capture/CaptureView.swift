@@ -240,11 +240,19 @@ struct CaptureView: View {
         }
     }
 
+    /// With the ghost drawn, Match % is how close the phone is to the ghost's pose. The
+    /// image comparison (feature prints against the reference thumbnail) stays the
+    /// fallback: the user's room never looks like the reference, so it read 1 to 2%
+    /// even when lined up.
+    private var matchValue: Double {
+        guide.hasFrame ? guide.poseMatch : (guidance?.match ?? 0)
+    }
+
     private var bottomBar: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: DS.Spacing.s) {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(Int(((guidance?.match ?? 0) * 100).rounded()))")
+                    Text("\(Int((matchValue * 100).rounded()))")
                         .font(DS.Typography.hero)
                         .contentTransition(.numericText())
                     Text("%").font(DS.Typography.label)

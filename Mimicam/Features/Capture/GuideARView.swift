@@ -30,6 +30,8 @@ final class GuideModel: @unchecked Sendable {
     private(set) var isAligned = false
     /// Meters from the phone to the ghost.
     private(set) var distance: Float?
+    /// 0 to 1: how close the phone's position and aim are to the ghost's (the Match %).
+    private(set) var poseMatch: Double = 0
     /// Screen direction toward the ghost when it is off screen (radians, 0 = right, y down).
     private(set) var offscreenAngle: Double?
     /// The plan frame is known, so the ghost is drawn.
@@ -56,6 +58,14 @@ final class GuideModel: @unchecked Sendable {
     static let positionTolerance: Float = 0.06
     static let angleTolerance: Float = 6
     static let rollTolerance: Float = 12
+
+    /// Match % from the pose error: about 95% at the lock tolerances (6 cm, 6°),
+    /// about 37% at 30 cm or 25° off, near 0 a meter away.
+    static func poseMatch(distance: Float, angle: Float) -> Double {
+        let d = Double(distance) / 0.3
+        let a = Double(angle) / 25
+        return exp(-(d * d)) * exp(-(a * a))
+    }
 
     func configure(plan: ShotPlan?) {
         lock.lock(); _plan = plan; _revision += 1; _nudge = .zero; _yaw = 0; lock.unlock()
@@ -129,10 +139,11 @@ final class GuideModel: @unchecked Sendable {
                         scene: _scene, sceneRevision: _sceneRevision, zoom: _zoom)
     }
 
-    fileprivate func publish(aligned: Bool, distance: Float?, offscreen: Double?) {
+    fileprivate func publish(aligned: Bool, distance: Float?, offscreen: Double?, match: Double) {
         DispatchQueue.main.async {
             if self.isAligned != aligned { self.isAligned = aligned }
             self.distance = distance
+            self.poseMatch = match
             self.offscreenAngle = offscreen
         }
     }
@@ -275,7 +286,7 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, UIGestureRecognizerDeleg
         let state = model.snapshot()
         guard let plan = state.plan, let frame = state.frame, let camera = view.pointOfView else {
             planRoot.isHidden = true
-            model.publish(aligned: false, distance: nil, offscreen: nil)
+            model.publish(aligned: false, distance: nil, offscreen: nil, match: 0)
             return
         }
         planRoot.isHidden = false
@@ -319,7 +330,8 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, UIGestureRecognizerDeleg
         guard now - lastPublish > 0.05 else { return }
         lastPublish = now
         model.publish(aligned: aligned, distance: distance,
-                      offscreen: Self.offscreenAngle(of: goalPosition, in: view, zoom: state.zoom))
+                      offscreen: Self.offscreenAngle(of: goalPosition, in: view, zoom: state.zoom),
+                      match: GuideModel.poseMatch(distance: distance, angle: forwardError))
     }
 
     // MARK: Nodes
