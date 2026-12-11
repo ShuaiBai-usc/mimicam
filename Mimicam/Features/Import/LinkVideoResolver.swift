@@ -91,6 +91,10 @@ struct LinkVideoResolver {
             throw Self.map(error)
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LinkImportError.failed }
+        // Some TikTok mirrors serve a tiny placeholder; the resolver filters those,
+        // and this is the last check before the file reaches Reading.
+        let size = (try? FileManager.default.attributesOfItem(atPath: temp.path)[.size] as? Int) ?? 0
+        guard size >= 32 * 1024 else { throw LinkImportError.blocked }
         let copy = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("mp4")

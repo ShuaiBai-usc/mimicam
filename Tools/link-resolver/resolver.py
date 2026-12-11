@@ -6,7 +6,7 @@ fetch a video from a pasted link by itself. This small server runs on a Mac on
 the same Wi-Fi as the iPhone, downloads the video with yt-dlp and serves the MP4
 back to the app.
 
-    pip3 install -U yt-dlp
+    pip3 install -U yt-dlp      # needs Python 3.10+ for current yt-dlp
     python3 Tools/link-resolver/resolver.py            # listens on 0.0.0.0:8787
 
 Endpoints
@@ -43,8 +43,8 @@ ALLOWED_HOSTS = ("tiktok.com", "instagram.com", "youtube.com", "youtu.be")
 MAX_BYTES = 200 * 1024 * 1024
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_-]+\.mp4$")
 
-# Prefer a single H.264 MP4 file (TikTok and Instagram serve those), so no ffmpeg
-# merge is needed and every iPhone plays it. Falls back to anything MP4.
+# Fallback when the site lists no single-file MP4 (YouTube): may need ffmpeg to merge.
+# Normally candidates() picks single H.264 MP4 files, which every iPhone plays.
 FORMAT = "b[ext=mp4][vcodec^=h264]/b[ext=mp4][vcodec^=avc]/b[ext=mp4]/bv*[ext=mp4]+ba[ext=m4a]/b"
 
 _lock = threading.Lock()
@@ -65,10 +65,42 @@ def safe_id(raw: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", raw)[:80] or "video"
 
 
-def resolve(url: str, folder: str) -> dict:
-    opts = {
-        "format": FORMAT,
-        "outtmpl": os.path.join(folder, "%(extractor)s_%(id)s.%(ext)s"),
+MIN_BYTES = 32 * 1024  # some TikTok CDN mirrors answer with a 20-byte placeholder
+
+
+def looks_like_mp4(path: str) -> bool:
+    """True for a real MP4: big enough, with an ftyp box at the start."""
+    try:
+        if os.path.getsize(path) < MIN_BYTES:
+            return False
+        with open(path, "rb") as f:
+            return f.read(12)[4:8] == b"ftyp"
+    except OSError:
+        return False
+
+
+def candidates(info: dict) -> list:
+    """Single-file MP4 formats, best first: H.264 before HEVC, mirror -0 before -1,
+    then larger. TikTok lists the same stream on several CDN mirrors and some of
+    them return a placeholder, so each one is worth a try."""
+    def is_single_mp4(f):
+        return (f.get("ext") == "mp4" and f.get("vcodec") not in (None, "none")
+                and f.get("acodec") != "none" and f.get("protocol", "https").startswith("http"))
+
+    def rank(f):
+        vcodec = (f.get("vcodec") or "").lower()
+        h264 = vcodec.startswith(("h264", "avc"))
+        mirror = re.search(r"-(\d+)$", f.get("format_id", ""))
+        return (0 if h264 else 1,
+                -(min(f.get("height") or 0, 1920)),
+                int(mirror.group(1)) if mirror else 0)
+
+    return sorted((f for f in info.get("formats") or [] if is_single_mp4(f)), key=rank)[:8]
+
+
+def base_opts(folder: str) -> dict:
+    return {
+        "outtmpl": os.path.join(folder, "%(extractor)s_%(id)s.%(format_id)s.%(ext)s"),
         "merge_output_format": "mp4",
         "noplaylist": True,
         "max_filesize": MAX_BYTES,
@@ -76,10 +108,26 @@ def resolve(url: str, folder: str) -> dict:
         "no_warnings": True,
         "socket_timeout": 20,
         "retries": 2,
+        "overwrites": True,
     }
-    # One download at a time keeps TikTok from rate limiting this IP.
-    with _lock, yt_dlp.YoutubeDL(opts) as ydl:
+
+
+def download(ydl_opts: dict, url: str):
+    """Downloads one format and returns (info, path or None)."""
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
+        path = ydl.prepare_filename(info)
+    if not os.path.exists(path):
+        root, _ = os.path.splitext(path)
+        path = root + ".mp4" if os.path.exists(root + ".mp4") else None
+    return info, path
+
+
+def resolve(url: str, folder: str) -> dict:
+    # One download at a time keeps TikTok from rate limiting this IP.
+    with _lock:
+        with yt_dlp.YoutubeDL(base_opts(folder)) as ydl:
+            info = ydl.extract_info(url, download=False)
         if info is None:
             raise DownloadError("no video found")
         if "entries" in info:  # a playlist or slideshow: take the first video
@@ -87,20 +135,28 @@ def resolve(url: str, folder: str) -> dict:
             if not entries:
                 raise DownloadError("no video found")
             info = entries[0]
-        path = ydl.prepare_filename(info)
+        page = info.get("webpage_url") or url
 
-    if not os.path.exists(path):
-        root, _ = os.path.splitext(path)
-        path = root + ".mp4"
-    if not os.path.exists(path):
-        raise FileNotFoundError("download finished without a file (too large?)")
-    if not path.endswith(".mp4"):
-        raise DownloadError("the site did not offer an MP4 for this video")
+        tries = [f["format_id"] for f in candidates(info)] or [FORMAT]
+        path = None
+        for fmt in tries:
+            try:
+                _, got = download({**base_opts(folder), "format": fmt}, page)
+            except DownloadError as e:
+                sys.stderr.write(f"[resolver] format {fmt} failed: {e}\n")
+                continue
+            if got and got.endswith(".mp4") and looks_like_mp4(got):
+                path = got
+                break
+            sys.stderr.write(f"[resolver] format {fmt} gave no valid MP4, trying the next one\n")
+            if got and os.path.exists(got):
+                os.remove(got)
+        if path is None:
+            raise DownloadError("every format the site offered was empty or not an MP4")
 
     name = safe_id(f"{info.get('extractor', 'video')}_{info.get('id', '')}") + ".mp4"
     final = os.path.join(folder, name)
-    if os.path.abspath(path) != os.path.abspath(final):
-        os.replace(path, final)
+    os.replace(path, final)
     return {
         "id": info.get("id"),
         "title": info.get("title") or info.get("description") or "Video",
