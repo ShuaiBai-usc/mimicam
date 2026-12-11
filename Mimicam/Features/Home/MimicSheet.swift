@@ -2,8 +2,9 @@
 // Figma: Mimic a shot sheet (151:1095), link pasted (151:1223)
 // Keep the type name: the router uses it.
 //
-// Real link download is out of scope (PRD IM-4): any recognized TikTok,
-// Instagram or YouTube link plays the bundled demo video.
+// Real link download is out of scope (PRD IM-4): a recognized TikTok, Instagram
+// or YouTube link opens its pre-analyzed copy from DemoLibrary when there is one,
+// and the bundled demo video otherwise.
 
 import AVFoundation
 import PhotosUI
@@ -31,7 +32,7 @@ struct MimicSheet: View {
             SheetHeader(title: "Mimic a shot") { router.isMimicSheetPresented = false }
             linkField
             if linkIsRecognized {
-                DetectedVideoRow()
+                DetectedVideoRow(link: link)
                 Button("Break it down", action: breakItDown)
                     .buttonStyle(MimicamButtonStyle(kind: .signal))
             } else {
@@ -172,7 +173,7 @@ struct MimicSheet: View {
     }
 
     private func breakItDown() {
-        open(VideoLink.demoVideoURL)
+        open(DemoLibrary.video(forLink: link)?.videoURL ?? VideoLink.demoVideoURL)
     }
 
     private func importVideo(_ item: PhotosPickerItem) async {
@@ -231,11 +232,13 @@ private struct ClipboardSuggestion: View {
 }
 
 /// The video behind a recognized link: thumbnail, title, length and shot count.
-/// In this build every recognized link is the bundled demo video, so the row shows
-/// the demo's cached analysis.
+/// A link in DemoLibrary shows its pre-analyzed video; any other recognized link
+/// shows the bundled demo video and its cached analysis.
 private struct DetectedVideoRow: View {
+    let link: String
+
     @State private var thumbnail: UIImage?
-    private let analysis = MockData.analysis
+    @State private var analysis = MockData.analysis
 
     var body: some View {
         HStack(spacing: DS.Spacing.row) {
@@ -269,7 +272,11 @@ private struct DetectedVideoRow: View {
                 .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
-        .task { thumbnail = await Self.firstFrame(of: VideoLink.demoVideoURL) }
+        .task(id: link) {
+            let demo = DemoLibrary.video(forLink: link)
+            analysis = (try? demo?.analysis()) ?? MockData.analysis
+            thumbnail = await Self.firstFrame(of: demo?.videoURL ?? VideoLink.demoVideoURL)
+        }
     }
 
     static func time(_ seconds: Double) -> String {
