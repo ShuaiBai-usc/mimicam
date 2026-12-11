@@ -7,7 +7,8 @@
 // Also (history-projects PR): the filmstrip keeps one card size and scrolls
 // sideways, the selected card plays its shot from the reference video and opens
 // a bigger preview, and the more menu renames, deletes or makes a new project
-// from chosen shots.
+// from chosen shots. Straight after Reading, every shot starts ticked and the
+// user keeps only the ones they want before the project is used.
 
 import SwiftUI
 
@@ -24,6 +25,9 @@ struct ShotListView: View {
     @State private var isDeleteConfirmPresented = false
     /// Non-nil while picking shots for a new project.
     @State private var chosen: Set<UUID>?
+    /// True when this is a just-analyzed project: picking trims it in place instead of
+    /// making a second project.
+    @State private var isPickingNewProject = false
     @State private var previewShot: Shot?
 
     private var isChoosing: Bool { chosen != nil }
@@ -52,7 +56,7 @@ struct ShotListView: View {
                     .padding(.top, Layout.listTop)
                 }
                 .scrollIndicators(.hidden)
-                if isChoosing { makeProjectButton } else { planButton }
+                if isPickingNewProject { useShotsButton } else if isChoosing { makeProjectButton } else { planButton }
             } else {
                 // DESIGN-GAP: no loading state in Figma; the store answers at once.
                 Spacer()
@@ -105,6 +109,12 @@ struct ShotListView: View {
     private func load() async {
         project = await services.store.loadAll().first { $0.id == projectID }
         guard let project, selectedID == nil else { return }
+        // Straight from Reading: every shot starts chosen and the user unticks the ones
+        // they don't want before the project is used.
+        if ShotPick.consume(projectID), project.analysis.shots.count > 1 {
+            isPickingNewProject = true
+            chosen = Set(project.analysis.shots.map(\.id))
+        }
         // Start on the first shot that has not been filmed yet.
         selectedID = (project.analysis.shots.first { ShotStatus.of($0, in: project) == .notPlanned }
                       ?? project.analysis.shots.first)?.id
@@ -114,7 +124,7 @@ struct ShotListView: View {
 
     private var navBar: some View {
         HStack {
-            if isChoosing {
+            if isChoosing && !isPickingNewProject {
                 IconButton(icon: "icon-x", label: "Cancel") {
                     withAnimation(.smooth(duration: 0.35)) { chosen = nil }
                 }
@@ -337,6 +347,41 @@ struct ShotListView: View {
         .padding(.bottom, DS.Spacing.s)
     }
 
+    // MARK: Pick shots for a just-analyzed project
+
+    private var useShotsButton: some View {
+        let count = chosen?.count ?? 0
+        let title = count == shots.count ? "Use all \(count) shots"
+            : (count == 1 ? "Use 1 shot" : "Use \(count) shots")
+        return Button(title) { useChosenShots() }
+            .buttonStyle(MimicamButtonStyle(kind: .primary))
+            .disabled(count == 0)
+            .padding(.horizontal, DS.Spacing.screen)
+            .padding(.top, DS.Spacing.sm)
+            .padding(.bottom, DS.Spacing.s)
+    }
+
+    /// Keeps only the chosen shots in this project, so progress, "Edit ready" and the
+    /// auto edit count just them. Shot numbers stay as in the original video.
+    private func useChosenShots() {
+        guard var updated = project, let chosen, !chosen.isEmpty else { return }
+        let dropped = updated.analysis.shots.filter { !chosen.contains($0.id) }
+        updated.analysis.shots.removeAll { !chosen.contains($0.id) }
+        updated.takes.removeAll { !chosen.contains($0.shotID) }
+        updated.updatedAt = Date()
+        // A new project's thumbnails are its own files; drop the unused ones.
+        for path in dropped.compactMap(\.thumbnailPath) where !path.hasPrefix(Bundle.main.bundlePath) {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        withAnimation(.smooth(duration: 0.35)) {
+            project = updated
+            self.chosen = nil
+            isPickingNewProject = false
+            if let selectedID, !chosen.contains(selectedID) { self.selectedID = updated.analysis.shots.first?.id }
+        }
+        Task { await services.store.save(updated) }
+    }
+
     // MARK: New project from chosen shots
 
     private var makeProjectButton: some View {
@@ -413,6 +458,19 @@ struct ShotListView: View {
         static let ringWidth: CGFloat = 3
         static let ringDotInset: CGFloat = 6
     }
+}
+
+// MARK: - Pick request from Reading
+
+/// Projects that Reading just made, so their shot list opens in pick mode once.
+/// In memory only, touched from views on the main thread: a project left without
+/// picking keeps every shot.
+enum ShotPick {
+    private static var pending: Set<UUID> = []
+
+    static func request(_ projectID: UUID) { pending.insert(projectID) }
+
+    static func consume(_ projectID: UUID) -> Bool { pending.remove(projectID) != nil }
 }
 
 // MARK: - Shot preview (DESIGN-GAP: no frame; plain sheet)
