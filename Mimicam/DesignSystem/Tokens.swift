@@ -222,6 +222,7 @@ enum DS {
         static let rowIcon: CGFloat = 40          // icon box on a Profile row
         static let gearIcon: CGFloat = 26         // gear icon in a gear tile
         static let gearSheetHeight: CGFloat = 514 // My gear sheet, home indicator included
+        static let profileSheetHeight: CGFloat = 440 // Edit profile sheet (DESIGN-GAP, not in Figma)
         // Plan (53:302, 53:722) and Gear check (53:120)
         static let planCardHeight: CGFloat = 220  // 3D plan card, 345 x 220
         static let planReference = CGSize(width: 52, height: 92) // reference frame in the card's bottom-right corner
