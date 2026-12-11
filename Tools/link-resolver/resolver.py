@@ -93,6 +93,7 @@ def candidates(info: dict) -> list:
         mirror = re.search(r"-(\d+)$", f.get("format_id", ""))
         return (0 if h264 else 1,
                 -(min(f.get("height") or 0, 1920)),
+                -(f.get("tbr") or 0),
                 int(mirror.group(1)) if mirror else 0)
 
     return sorted((f for f in info.get("formats") or [] if is_single_mp4(f)), key=rank)[:8]
@@ -139,10 +140,12 @@ def resolve(url: str, folder: str) -> dict:
 
         tries = [f["format_id"] for f in candidates(info)] or [FORMAT]
         path = None
+        last_error = None
         for fmt in tries:
             try:
                 _, got = download({**base_opts(folder), "format": fmt}, page)
             except DownloadError as e:
+                last_error = str(e)
                 sys.stderr.write(f"[resolver] format {fmt} failed: {e}\n")
                 continue
             if got and got.endswith(".mp4") and looks_like_mp4(got):
@@ -152,6 +155,8 @@ def resolve(url: str, folder: str) -> dict:
             if got and os.path.exists(got):
                 os.remove(got)
         if path is None:
+            if last_error and "ffmpeg" in last_error:
+                raise RuntimeError("this site needs ffmpeg to merge audio and video: brew install ffmpeg")
             raise DownloadError("every format the site offered was empty or not an MP4")
 
     name = safe_id(f"{info.get('extractor', 'video')}_{info.get('id', '')}") + ".mp4"

@@ -38,6 +38,8 @@ The app reads `LINK_RESOLVER_URL` from the xcconfig files (Info.plist key `LinkR
 
 Then turn **DemoMode off** in Profile. With DemoMode on, any link still opens the bundled demo video so the demo works offline.
 
+TikTok and Instagram serve single MP4 files. YouTube (including Shorts) only serves video and audio separately, so it also needs `brew install ffmpeg`.
+
 ## When it fails
 
 - `blocked`: TikTok refused or changed its site. Run `pip3 install -U yt-dlp` first; TikTok also rate-limits IPs that download a lot. The app tells the user to save the video in TikTok and upload it instead.
