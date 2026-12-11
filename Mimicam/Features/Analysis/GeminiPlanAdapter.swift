@@ -12,9 +12,30 @@ final class GeminiPlanAdapter: PlanAdapter {
     private let client: GeminiClient
     private let useNetwork: Bool
 
-    init(client: GeminiClient = GeminiClient(), useNetwork: Bool = !AppConfig.isDemoMode) {
+    private let timeout: Duration
+
+    init(client: GeminiClient = GeminiClient(), useNetwork: Bool = !AppConfig.isDemoMode,
+         timeout: Duration = .seconds(10)) {
         self.client = client
         self.useNetwork = useNetwork
+        self.timeout = timeout
+    }
+
+    struct TimedOut: Error {}
+
+    /// Runs `work`, or throws `TimedOut` once `limit` passes (the work is cancelled).
+    static func withTimeout<T: Sendable>(_ limit: Duration,
+                                         _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(for: limit)
+                throw TimedOut()
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw TimedOut() }
+            return first
+        }
     }
 
     func adapt(plan: ShotPlan, room: RoomScan?, gear: [GearKind]) async throws -> ShotPlan {
@@ -22,8 +43,13 @@ final class GeminiPlanAdapter: PlanAdapter {
             return PlanAdapterRules.adapt(plan, room: room, gear: gear)
         }
         do {
-            let json = try await client.generateJSON(prompt: Self.prompt(plan: plan, room: room, gear: gear),
-                                                     schema: AnalysisPrompt.planSchema)
+            // Gear check waits on this call with a spinner. Gemini can take minutes (the
+            // client allows 180 s per request), which looked like a frozen app on device,
+            // so after `timeout` the rules alone answer.
+            let json = try await Self.withTimeout(timeout) { [client] in
+                try await client.generateJSON(prompt: Self.prompt(plan: plan, room: room, gear: gear),
+                                              schema: AnalysisPrompt.planSchema)
+            }
             let raw = try JSONDecoder().decode(RawPlan.self, from: json)
             let merged = Self.merge(raw.toContract(shotDuration: plan.move.duration), into: plan)
             return PlanAdapterRules.adapt(merged, room: room, gear: gear)
