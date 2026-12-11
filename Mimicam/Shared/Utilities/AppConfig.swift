@@ -21,11 +21,17 @@ enum AppConfig {
     }
 
     /// Gemini API key from Config/Secrets.xcconfig, through Info.plist.
-    /// Empty when Secrets.xcconfig is missing.
+    /// Empty when Secrets.xcconfig is missing or still holds the example placeholder,
+    /// so the placeholder is never sent to Gemini.
     static var geminiAPIKey: String {
-        let value = Bundle.main.object(forInfoDictionaryKey: "GeminiAPIKey") as? String ?? ""
-        return value.hasPrefix("$(") ? "" : value
+        let value = (Bundle.main.object(forInfoDictionaryKey: "GeminiAPIKey") as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("$(") || value == placeholderKey { return "" }
+        return value
     }
+
+    /// The value in Config/Secrets.example.xcconfig.
+    private static let placeholderKey = "paste-your-key-here"
 
     private static let demoModeKey = "demoMode"
 }
