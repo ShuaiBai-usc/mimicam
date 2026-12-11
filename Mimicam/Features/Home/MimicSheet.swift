@@ -2,8 +2,11 @@
 // Figma: Mimic a shot sheet (151:1095), link pasted (151:1223)
 // Keep the type name: the router uses it.
 //
-// Real link download is out of scope (PRD IM-4): any recognized TikTok,
-// Instagram or YouTube link plays the bundled demo video.
+// Link import: with DemoMode on, any recognized TikTok, Instagram or YouTube link
+// plays the bundled demo video (PRD IM-4), so the demo runs offline. With DemoMode
+// off, a TikTok link is resolved on the phone (TikTokLinkResolver reads the TikTok
+// page and downloads its MP4), with no server. If that fails, or the link is
+// Instagram or YouTube, the sheet says why and keeps the upload row as the fallback.
 
 import AVFoundation
 import PhotosUI
@@ -20,8 +23,14 @@ struct MimicSheet: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var isImporting = false
     @State private var contentHeight: CGFloat = 0
+    @State private var linkState: LinkState = .idle
 
     private var linkIsRecognized: Bool { VideoLink.isRecognized(link) }
+    /// Real download from TikTok. DemoMode keeps the offline demo video.
+    private var usesResolver: Bool { !AppConfig.isDemoMode }
+    /// Shared so the page request and the video download use the same cookies.
+    private static let resolver = TikTokLinkResolver()
+    private var resolver: TikTokLinkResolver { Self.resolver }
 
     var body: some View {
         VStack(spacing: DS.Spacing.m) {
@@ -30,10 +39,34 @@ struct MimicSheet: View {
                 .frame(width: DS.Size.grabber.width, height: DS.Size.grabber.height)
             SheetHeader(title: "Mimic a shot") { router.isMimicSheetPresented = false }
             linkField
-            if linkIsRecognized {
-                DetectedVideoRow()
-                Button("Break it down", action: breakItDown)
-                    .buttonStyle(MimicamButtonStyle(kind: .signal))
+            if linkIsRecognized, usesResolver, case .failed(let error) = linkState {
+                // DESIGN-GAP: Figma has no state for a link that cannot be downloaded.
+                // Plain text with the reason, then the upload row as the fallback.
+                Text(error.errorDescription ?? "")
+                    .font(DS.Typography.detail)
+                    .foregroundStyle(DS.Palette.graphite)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Try again") { linkState = .idle; Task { await resolveLink(link) } }
+                    .buttonStyle(MimicamButtonStyle(kind: .secondary))
+                orDivider
+                uploadRow
+            } else if linkIsRecognized {
+                if usesResolver {
+                    DetectedVideoRow(state: linkState)
+                } else {
+                    DetectedVideoRow(state: .demo)
+                }
+                Button(action: breakItDown) {
+                    if case .downloading = linkState {
+                        // DESIGN-GAP: Figma has no loading state while the video downloads.
+                        ProgressView()
+                    } else {
+                        Text("Break it down")
+                    }
+                }
+                .buttonStyle(MimicamButtonStyle(kind: .signal))
+                .disabled(usesResolver && !linkState.isReady)
             } else {
                 if link.isEmpty, let clipboardLink {
                     ClipboardSuggestion(link: clipboardLink) { link = clipboardLink }
@@ -50,6 +83,15 @@ struct MimicSheet: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
         .animation(.smooth(duration: 0.35), value: linkIsRecognized)
+        .animation(.smooth(duration: 0.35), value: linkState)
+        .task(id: link) {
+            linkState = .idle
+            guard usesResolver, linkIsRecognized else { return }
+            // Wait for typing to settle before asking the resolver.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await resolveLink(link)
+        }
         .presentationDetents([.height(contentHeight + DS.Spacing.sheetBottom)])
         .presentationCornerRadius(DS.Radius.sheet)
         .presentationDragIndicator(.hidden)
@@ -172,7 +214,35 @@ struct MimicSheet: View {
     }
 
     private func breakItDown() {
-        open(VideoLink.demoVideoURL)
+        guard usesResolver else { return open(VideoLink.demoVideoURL) }
+        guard case .resolved(let video) = linkState else { return }
+        linkState = .downloading(video)
+        Task {
+            do {
+                let file = try await resolver.download(video)
+                open(file)
+            } catch let error as LinkImportError {
+                linkState = .failed(error)
+            } catch {
+                linkState = .resolved(video)
+            }
+        }
+    }
+
+    /// Asks the resolver to fetch the video behind `text`. Ignores the answer if the
+    /// field changed meanwhile.
+    private func resolveLink(_ text: String) async {
+        linkState = .resolving
+        do {
+            let video = try await resolver.resolve(text)
+            guard text == link else { return }
+            linkState = .resolved(video)
+        } catch let error as LinkImportError {
+            guard text == link else { return }
+            linkState = .failed(error)
+        } catch {
+            // Cancelled because the link changed: the next task takes over.
+        }
     }
 
     private func importVideo(_ item: PhotosPickerItem) async {
@@ -230,46 +300,100 @@ private struct ClipboardSuggestion: View {
     }
 }
 
+/// Where a pasted link is on its way to a video file.
+enum LinkState: Equatable {
+    case idle
+    case demo
+    case resolving
+    case resolved(ResolvedLinkVideo)
+    case downloading(ResolvedLinkVideo)
+    case failed(LinkImportError)
+
+    var isReady: Bool {
+        if case .resolved = self { return true }
+        return false
+    }
+}
+
 /// The video behind a recognized link: thumbnail, title, length and shot count.
-/// In this build every recognized link is the bundled demo video, so the row shows
-/// the demo's cached analysis.
+/// In DemoMode every recognized link is the bundled demo video, so the row shows the
+/// demo's cached analysis. Otherwise it shows what the resolver found; the shot count
+/// is unknown until Gemini has read the video, so only the length shows.
 private struct DetectedVideoRow: View {
-    @State private var thumbnail: UIImage?
+    let state: LinkState
+    @State private var demoThumbnail: UIImage?
     private let analysis = MockData.analysis
+
+    private var video: ResolvedLinkVideo? {
+        switch state {
+        case .resolved(let v), .downloading(let v): return v
+        default: return nil
+        }
+    }
+
+    private var title: String {
+        if state == .demo { return analysis.title }
+        // DESIGN-GAP: Figma has no loading state while the link is looked up.
+        return video?.title ?? "Getting the video…"
+    }
+
+    private var detail: String {
+        if state == .demo { return "\(Self.time(analysis.duration)) · \(analysis.shots.count) shots found" }
+        guard let video else { return "This can take a few seconds" }
+        return video.duration.map { Self.time($0) } ?? "Ready"
+    }
 
     var body: some View {
         HStack(spacing: DS.Spacing.row) {
-            Group {
-                if let thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFill()
-                } else {
-                    DS.Palette.mist
-                }
-            }
-            .frame(width: DS.Size.detectedThumb.width, height: DS.Size.detectedThumb.height)
-            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
+            thumbnail
+                .frame(width: DS.Size.detectedThumb.width, height: DS.Size.detectedThumb.height)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
 
             VStack(alignment: .leading, spacing: DS.Spacing.xs / 2) {
-                Text(analysis.title)
+                Text(title)
                     .font(DS.Typography.cardTitle)
                     .foregroundStyle(DS.Palette.ink)
-                Text("\(Self.time(analysis.duration)) · \(analysis.shots.count) shots found")
+                    .lineLimit(2)
+                Text(detail)
                     .font(DS.Typography.detail)
                     .foregroundStyle(DS.Palette.mute)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Image("icon-check")
-                .renderingMode(.template)
-                .resizable()
-                .frame(width: DS.Size.iconCheckSmall, height: DS.Size.iconCheckSmall)
-                .foregroundStyle(DS.Palette.paper)
-                .frame(width: DS.Size.marker, height: DS.Size.marker)
-                .background(DS.Palette.ink, in: Circle())
-                .accessibilityHidden(true)
+            if state == .demo || video != nil {
+                Image("icon-check")
+                    .renderingMode(.template)
+                    .resizable()
+                    .frame(width: DS.Size.iconCheckSmall, height: DS.Size.iconCheckSmall)
+                    .foregroundStyle(DS.Palette.paper)
+                    .frame(width: DS.Size.marker, height: DS.Size.marker)
+                    .background(DS.Palette.ink, in: Circle())
+                    .accessibilityHidden(true)
+            } else {
+                ProgressView()
+                    .frame(width: DS.Size.marker, height: DS.Size.marker)
+            }
         }
         .accessibilityElement(children: .combine)
-        .task { thumbnail = await Self.firstFrame(of: VideoLink.demoVideoURL) }
+        .task(id: state == .demo) {
+            if state == .demo { demoThumbnail = await Self.firstFrame(of: VideoLink.demoVideoURL) }
+        }
+    }
+
+    @ViewBuilder private var thumbnail: some View {
+        if state == .demo {
+            if let demoThumbnail {
+                Image(uiImage: demoThumbnail).resizable().scaledToFill()
+            } else {
+                DS.Palette.mist
+            }
+        } else {
+            AsyncImage(url: video?.thumbnailURL) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                DS.Palette.mist
+            }
+        }
     }
 
     static func time(_ seconds: Double) -> String {
