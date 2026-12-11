@@ -65,7 +65,7 @@ struct PlanView: View {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { withAnimation(.smooth(duration: 0.35)) { lastRemoval = nil } }
         }
-        .mimicamSheet(isPresented: removeSheetShown, height: PlanLayout.removeSheetHeight) {
+        .mimicamSheet(isPresented: removeSheetShown, height: DS.Size.removeSheetHeight) {
             if let subject = selectedSubject {
                 RemoveSubjectSheet(label: subject.label,
                                    onKeep: { selectedSubject = nil },
@@ -151,14 +151,14 @@ struct PlanView: View {
                       showsMovePath: tab == .move,
                       moveProgress: tab == .move ? moveProgress : nil,
                       onLongPressSubject: { id in longPressed(id, in: shot) })
-            .frame(height: PlanLayout.cardHeight)
+            .frame(height: DS.Size.planCardHeight)
             .overlay(alignment: .topLeading) {
                 PlanViewPicker(selection: $preset)
                     .padding(DS.Spacing.sm)
             }
             .overlay(alignment: .bottomTrailing) {
                 ShotThumbnail(path: shot.thumbnailPath)
-                    .frame(width: PlanLayout.referenceInset.width, height: PlanLayout.referenceInset.height)
+                    .frame(width: DS.Size.planReference.width, height: DS.Size.planReference.height)
                     .clipShape(RoundedRectangle(cornerRadius: DS.Radius.thumb))
                     .overlay(RoundedRectangle(cornerRadius: DS.Radius.thumb)
                         .strokeBorder(DS.Palette.paperMuted, lineWidth: DS.Size.hairline))
