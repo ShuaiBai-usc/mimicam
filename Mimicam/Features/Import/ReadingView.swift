@@ -150,6 +150,8 @@ struct ReadingView: View {
 
     /// Replaces Reading with Project · shots, so Back from the shot list goes Home.
     private func openShotList(_ projectID: UUID) {
+        // The shot list opens with every shot ticked so the user can keep only some.
+        ShotPick.request(projectID)
         var path = router.path
         if !path.isEmpty { path.removeLast() }
         path.append(Route.shotList(projectID: projectID))
