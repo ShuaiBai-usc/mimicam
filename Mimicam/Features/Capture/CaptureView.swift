@@ -42,6 +42,9 @@ struct CaptureView: View {
     @State private var rehearsal: Task<Void, Never>?
     @State private var lockTimer: Task<Void, Never>?
     @State private var showReference = false
+    /// The shot's plan with the camera path kept clear of the walls this session knows.
+    @State private var fit: GuideFit.Result?
+    @State private var fitShotID: UUID?
 
     enum Phase: Equatable {
         case aligning
@@ -98,13 +101,17 @@ struct CaptureView: View {
             live?.stop()
         }
         .onChange(of: shot?.id) { _, _ in
-            guide.configure(plan: shot?.plan)
+            refit(reset: true)
             live?.setLens(mm: shot?.plan.lensMM)
             stopRehearsal()
         }
         .onChange(of: live?.sceneState) { _, state in
             guide.setScene(state == .linked ? live?.sceneLink : nil)
+            // A new world (scan found, or fell back to planes): fit from scratch.
+            refit(reset: true)
         }
+        .onChange(of: live?.seenWalls) { _, _ in refit(reset: false) }
+        .onChange(of: phase) { _, _ in refit(reset: false) }
         .onChange(of: live?.planFrame) { _, frame in
             guide.setFrame(frame, floor: live?.floorOffset ?? -0.75)
         }
@@ -294,7 +301,33 @@ struct CaptureView: View {
     }
 
     private var guidanceKey: String {
-        "\(project?.id.uuidString ?? "-") \(shot?.id.uuidString ?? "-")"
+        // The fitted camera height, so the height pill follows a height the room allows.
+        let height = fit.map { String(format: "%.2f", $0.plan.camera.position.y) } ?? "-"
+        return "\(project?.id.uuidString ?? "-") \(shot?.id.uuidString ?? "-") \(height)"
+    }
+
+    /// Fits the ghost's path to the walls the session knows: the scan's once it is
+    /// found again, plus vertical planes found while capturing (see GuideFit). The fit
+    /// only ever moves the camera closer, so the ghost does not jump back and forth as
+    /// walls are found; `reset` starts over for a new shot or a new world. Held while a
+    /// take records so the ghost's move does not change under the user.
+    private func refit(reset: Bool) {
+        guard let plan = shot?.plan else {
+            fit = nil
+            guide.configure(plan: nil)
+            return
+        }
+        if case .aligning = phase {} else if !reset { return }
+        let linked = live?.sceneState == .linked ? live?.sceneLink : nil
+        let walls = (linked?.walls ?? []) + (live?.seenWalls ?? [])
+        let floor = linked?.floorY ?? live?.floorOffset ?? -0.75
+        let keep: Float = reset || fitShotID != shot?.id ? 1 : (fit?.scale ?? 1)
+        fitShotID = shot?.id
+        let result = GuideFit.fit(plan, walls: walls, floorY: floor, maxScale: keep)
+        guard result != fit else { return }
+        let pathChanged = result.plan != fit?.plan
+        fit = result
+        if pathChanged { guide.configure(plan: result.plan) }
     }
 
     /// Outdoors: the turn that puts the sun on the plan's key-light side, while it is
@@ -308,10 +341,13 @@ struct CaptureView: View {
         return GuidanceEngine.evaluate(still, turnDelta: turn.turn, sunPhrase: turn.phrase)
     }
 
-    /// Why the shot does not fit the scanned room, if it does not.
+    /// Why the shot does not fit the room, when even moving the camera closer did not help.
     private var fitText: String? {
-        guard let link = live?.sceneLink, let plan = shot?.plan, let problem = SceneFit.check(plan, in: link) else {
-            return nil
+        guard let fit, !fit.fits else { return nil }
+        guard live?.sceneState == .linked, let link = live?.sceneLink,
+              let problem = SceneFit.check(fit.plan, in: link) else {
+            // Walls found by plane detection only.
+            return "This spot is too close to a wall. Try a bigger space."
         }
         switch problem {
         case .insideWall: return "This spot is outside your room. Try a bigger space."
@@ -379,7 +415,7 @@ struct CaptureView: View {
         // falls back to the candle demo project.
         project = stored ?? MockData.project
         if activeShotID == nil { activeShotID = shotID }
-        guide.configure(plan: shot?.plan)
+        refit(reset: true)
         live?.setLens(mm: shot?.plan.lensMM)
         guide.setFrame(live?.planFrame, floor: live?.floorOffset ?? -0.75)
         guide.setScene(live?.sceneState == .linked ? live?.sceneLink : nil)
@@ -389,7 +425,8 @@ struct CaptureView: View {
         guard let shot else { return }
         guidance = nil
         let reference = shot.thumbnailPath.map { URL(fileURLWithPath: $0) }
-        for await next in services.capture.guidance(target: shot.plan.camera, referenceFrame: reference) {
+        let target = fit?.plan.camera ?? shot.plan.camera
+        for await next in services.capture.guidance(target: target, referenceFrame: reference) {
             guidance = next
         }
     }

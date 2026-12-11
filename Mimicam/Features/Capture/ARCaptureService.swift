@@ -45,6 +45,9 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     private(set) var planFrame: simd_float4x4?
     /// Floor height in plan coordinates (negative: below the table top).
     private(set) var floorOffset: Float = -0.75
+    /// Walls and tall furniture ARKit has found as vertical planes, in plan coordinates.
+    /// The guide keeps the ghost phone clear of them (see GuideFit), with or without a scan.
+    private(set) var seenWalls: [SceneLink.Wall] = []
     /// The room scan this session is using, if any (see SceneLink).
     private(set) var sceneLink: SceneLink?
     /// Where the session is with the room scan.
@@ -76,6 +79,15 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     private let scorer = MatchScorer()
     private let recorder = TakeRecorder()
     @ObservationIgnored private var planes: [UUID: ARPlaneAnchor] = [:]
+    @ObservationIgnored private var verticalPlanes: [UUID: ARPlaneAnchor] = [:]
+    /// Vertical planes as floor-plan segments in world coordinates, refreshed twice a second.
+    @ObservationIgnored private var worldWalls: [WorldWall] = []
+    @ObservationIgnored private var lastWallRefresh: TimeInterval = 0
+    @ObservationIgnored private var wallsChanged = false
+    @ObservationIgnored private var wallsChangedForFlip = false
+    /// The plan frame the published walls were turned into plan coordinates with.
+    @ObservationIgnored private var wallsFrame: simd_float4x4?
+    @ObservationIgnored private var publishedWalls: [SceneLink.Wall] = []
     @ObservationIgnored private var target: CameraSpec?
     @ObservationIgnored private var continuations: [UUID: AsyncStream<Guidance>.Continuation] = [:]
     @ObservationIgnored private var outdoorOnQueue = false
@@ -94,10 +106,15 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     /// Which way round the table is: chosen once per table so the frame never flips.
     @ObservationIgnored private var frameTableID: UUID?
     @ObservationIgnored private var frameFlip: Float = 0
+    /// The table's long side runs along its plane's z extent. Kept until the other side
+    /// is clearly longer, so the frame does not turn 90° while ARKit grows the plane.
+    @ObservationIgnored private var frameLongAxisZ = false
     /// Without a table: a frame placed once in front of the user.
     @ObservationIgnored private var fallbackFrame: simd_float4x4?
     /// The plan camera's horizontal direction from the subject, for choosing the table's way round.
     @ObservationIgnored private var planCameraDirection = SIMD2<Float>(0, 1)
+    /// The plan camera's horizontal distance from the subject, meters.
+    @ObservationIgnored private var planCameraRadius: Float = 1
     /// Using the room scan: its origin anchor gives the plan frame.
     @ObservationIgnored private var sceneActive = false
     @ObservationIgnored private var sceneFloor: Float = -0.75
@@ -229,7 +246,8 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
 
     private static func configuration(outdoor: Bool) -> ARWorldTrackingConfiguration {
         let configuration = ARWorldTrackingConfiguration()
-        configuration.planeDetection = [.horizontal]
+        // Vertical planes are walls and tall furniture the ghost phone must stay clear of.
+        configuration.planeDetection = [.horizontal, .vertical]
         configuration.isLightEstimationEnabled = true
         configuration.providesAudioData = true
         configuration.worldAlignment = outdoor ? .gravityAndHeading : .gravity
@@ -273,6 +291,14 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
 
     private func resetReadings() {
         planes = [:]
+        verticalPlanes = [:]
+        worldWalls = []
+        lastWallRefresh = 0
+        wallsChanged = false
+        wallsChangedForFlip = false
+        wallsFrame = nil
+        publishedWalls = []
+        DispatchQueue.main.async { if !self.seenWalls.isEmpty { self.seenWalls = [] } }
         frameTableID = nil
         fallbackFrame = nil
         lastFrameTime = nil
@@ -295,6 +321,7 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
                 self.target = target
                 let flat = SIMD2(Float(target.position.x), Float(target.position.z))
                 self.planCameraDirection = simd_length(flat) > 0.05 ? simd_normalize(flat) : SIMD2(0, 1)
+                self.planCameraRadius = max(0.3, simd_length(flat))
                 self.frameTableID = nil
                 self.fallbackFrame = nil
                 self.currentMatch = 0
@@ -320,19 +347,28 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     // MARK: ARSessionDelegate (on `queue`)
 
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
-        for case let plane as ARPlaneAnchor in anchors where plane.alignment == .horizontal {
-            planes[plane.identifier] = plane
-        }
+        store(anchors)
     }
 
     func session(_ session: ARSession, didUpdate anchors: [ARAnchor]) {
-        for case let plane as ARPlaneAnchor in anchors where plane.alignment == .horizontal {
-            planes[plane.identifier] = plane
-        }
+        store(anchors)
     }
 
     func session(_ session: ARSession, didRemove anchors: [ARAnchor]) {
-        for anchor in anchors { planes[anchor.identifier] = nil }
+        for anchor in anchors {
+            planes[anchor.identifier] = nil
+            verticalPlanes[anchor.identifier] = nil
+        }
+    }
+
+    private func store(_ anchors: [ARAnchor]) {
+        for case let plane as ARPlaneAnchor in anchors {
+            if plane.alignment == .horizontal {
+                planes[plane.identifier] = plane
+            } else {
+                verticalPlanes[plane.identifier] = plane
+            }
+        }
     }
 
     func session(_ session: ARSession, didOutputAudioSampleBuffer audioSampleBuffer: CMSampleBuffer) {
@@ -371,6 +407,10 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         }
 
         guard tracking else { return }
+        if now - lastWallRefresh >= 0.5 {
+            lastWallRefresh = now
+            refreshWorldWalls()
+        }
         let table: TableEstimate
         let planFrameNow: simd_float4x4
         let floorNow: Float
@@ -387,6 +427,15 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
             table = estimate
             planFrameNow = updatePlanFrame(table: estimate, camera: transform)
             floorNow = Float(estimate.floorY - estimate.y)
+        }
+        if wallsChanged || Self.framesDiffer(wallsFrame, planFrameNow) {
+            wallsChanged = false
+            wallsFrame = planFrameNow
+            let walls = planWalls(in: planFrameNow, floor: floorNow)
+            if walls != publishedWalls {
+                publishedWalls = walls
+                DispatchQueue.main.async { self.seenWalls = walls }
+            }
         }
         let position = SIMD3<Double>(Double(transform.columns.3.x), Double(transform.columns.3.y), Double(transform.columns.3.z))
         let forward = -SIMD3<Double>(Double(transform.columns.2.x), Double(transform.columns.2.y), Double(transform.columns.2.z))
@@ -490,22 +539,51 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
             let center = SIMD3<Float>(Float(c.x), Float(c.y), Float(c.z))
             let local = simd_float4x4(simd_quatf(angle: anchor.planeExtent.rotationOnYAxis, axis: SIMD3(0, 1, 0)))
             let world = anchor.transform * local
-            var x = SIMD3<Float>(world.columns.0.x, 0, world.columns.0.z)
-            if anchor.planeExtent.height > anchor.planeExtent.width {
-                x = SIMD3<Float>(world.columns.2.x, 0, world.columns.2.z)
-            }
-            let yaw = atan2(-x.z, x.x)
+            let width = anchor.planeExtent.width, depth = anchor.planeExtent.height
+            var chooseFlip = false
             if frameTableID != anchor.identifier {
                 frameTableID = anchor.identifier
-                // Pick the way round that puts the plan's camera nearer the user.
-                func cameraSpot(_ flip: Float) -> SIMD2<Float> {
-                    let r = simd_quatf(angle: yaw + flip, axis: SIMD3(0, 1, 0))
-                    let p = center + r.act(SIMD3(planCameraDirection.x, 0, planCameraDirection.y))
-                    return SIMD2(p.x, p.z)
-                }
-                let me = SIMD2(user.x, user.z)
-                frameFlip = simd_distance(cameraSpot(0), me) <= simd_distance(cameraSpot(.pi), me) ? 0 : .pi
+                frameLongAxisZ = depth > width
+                chooseFlip = true
+            } else if frameLongAxisZ ? width > depth * 1.25 : depth > width * 1.25 {
+                // The plane has grown enough to show the other side is the long one.
+                frameLongAxisZ.toggle()
+                chooseFlip = true
             }
+            let x = frameLongAxisZ ? SIMD3<Float>(world.columns.2.x, 0, world.columns.2.z)
+                                   : SIMD3<Float>(world.columns.0.x, 0, world.columns.0.z)
+            let yaw = atan2(-x.z, x.x)
+            let walls = worldWalls.filter { $0.top > center.y + Self.obstacleAboveTable }
+            // Where the plan's camera lands for each way round, and whether a wall is in the way.
+            func cameraSpot(_ flip: Float) -> SIMD2<Float> {
+                let r = simd_quatf(angle: yaw + flip, axis: SIMD3(0, 1, 0))
+                let p = center + r.act(SIMD3(planCameraDirection.x, 0, planCameraDirection.y) * planCameraRadius)
+                return SIMD2(p.x, p.z)
+            }
+            func blocked(_ flip: Float) -> Bool {
+                let spot = cameraSpot(flip), from = SIMD2(center.x, center.z)
+                return walls.contains { wall in
+                    GuideFit.crosses(from, spot, wall.segment)
+                        || GuideFit.distance(spot, wall.segment) < SceneFit.wallClearance
+                }
+            }
+            if chooseFlip {
+                // The way round whose camera spot is not behind a wall; if both or neither
+                // are, the one that puts the plan's camera nearer the user.
+                let me = SIMD2(user.x, user.z)
+                let open0 = !blocked(0), openPi = !blocked(.pi)
+                if open0 != openPi {
+                    frameFlip = open0 ? 0 : .pi
+                } else {
+                    frameFlip = simd_distance(cameraSpot(0), me) <= simd_distance(cameraSpot(.pi), me) ? 0 : .pi
+                }
+            } else if wallsChangedForFlip {
+                // A wall found later stands where the camera would go: turn round once
+                // if the other side is open.
+                let other: Float = frameFlip == 0 ? .pi : 0
+                if blocked(frameFlip), !blocked(other) { frameFlip = other }
+            }
+            wallsChangedForFlip = false
             var frame = simd_float4x4(simd_quatf(angle: yaw + frameFlip, axis: SIMD3(0, 1, 0)))
             frame.columns.3 = SIMD4(center, 1)
             return frame
@@ -527,6 +605,81 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
         return frame
     }
 
+    // MARK: Walls
+
+    /// A vertical plane on the floor plan, world coordinates.
+    private struct WorldWall: Equatable {
+        var segment: SceneLink.Wall
+        var bottom: Float
+        var top: Float
+    }
+
+    private static func framesDiffer(_ a: simd_float4x4?, _ b: simd_float4x4) -> Bool {
+        guard let a else { return true }
+        let moved = simd_distance(SIMD3(a.columns.3.x, a.columns.3.y, a.columns.3.z),
+                                  SIMD3(b.columns.3.x, b.columns.3.y, b.columns.3.z))
+        // Cosine of the angle between the frames' x axes.
+        let turn = simd_dot(SIMD3(a.columns.0.x, a.columns.0.y, a.columns.0.z),
+                            SIMD3(b.columns.0.x, b.columns.0.y, b.columns.0.z))
+        return moved > 0.05 || turn < 0.9994 // about 2°
+    }
+
+    /// A vertical plane only blocks the camera when it reaches this far above the table top.
+    private static let obstacleAboveTable: Float = 0.3
+
+    /// Turns ARKit's vertical planes into floor-plan segments. Small planes (a chair
+    /// back, a picture frame) are left out.
+    private func refreshWorldWalls() {
+        var result: [WorldWall] = []
+        for plane in verticalPlanes.values {
+            let normal3 = plane.transform.columns.1
+            var normal = SIMD2(normal3.x, normal3.z)
+            guard simd_length(normal) > 0.7 else { continue }
+            normal = simd_normalize(normal)
+            let along = SIMD2(-normal.y, normal.x)
+            let points = plane.geometry.boundaryVertices.map { plane.transform * SIMD4($0, 1) }
+            guard !points.isEmpty else { continue }
+            var low = Float.greatestFiniteMagnitude, high = -Float.greatestFiniteMagnitude
+            var bottom = Float.greatestFiniteMagnitude, top = -Float.greatestFiniteMagnitude
+            var depth: Float = 0
+            for p in points {
+                let flat = SIMD2(p.x, p.z)
+                let t = simd_dot(flat, along)
+                low = min(low, t); high = max(high, t)
+                bottom = min(bottom, p.y); top = max(top, p.y)
+                depth += simd_dot(flat, normal)
+            }
+            depth /= Float(points.count)
+            guard high - low >= 0.4, top - bottom >= 0.5 else { continue }
+            let a = along * low + normal * depth, b = along * high + normal * depth
+            result.append(WorldWall(segment: SceneLink.Wall(a: a, b: b, height: top - bottom), bottom: bottom, top: top))
+        }
+        result.sort { ($0.segment.a.x, $0.segment.a.y) < ($1.segment.a.x, $1.segment.a.y) }
+        let moved = result.count != worldWalls.count || zip(result, worldWalls).contains { new, old in
+            simd_distance(new.segment.a, old.segment.a) > 0.05 || simd_distance(new.segment.b, old.segment.b) > 0.05
+                || abs(new.top - old.top) > 0.05
+        }
+        if moved {
+            worldWalls = result
+            wallsChanged = true
+            wallsChangedForFlip = true
+        }
+    }
+
+    /// The vertical planes that rise above the table, in plan coordinates.
+    private func planWalls(in frame: simd_float4x4, floor: Float) -> [SceneLink.Wall] {
+        let inverse = frame.inverse
+        let tableY = frame.columns.3.y
+        return worldWalls.compactMap { wall in
+            guard wall.top > tableY + Self.obstacleAboveTable else { return nil }
+            func local(_ p: SIMD2<Float>) -> SIMD2<Float> {
+                let q = inverse * SIMD4(p.x, tableY, p.y, 1)
+                return SIMD2(q.x, q.z)
+            }
+            return SceneLink.Wall(a: local(wall.segment.a), b: local(wall.segment.b),
+                                  height: wall.top - (tableY + floor))
+        }
+    }
 
     /// The table and the floor from the horizontal planes ARKit has found. The phone is
     /// usually pointed at the table and may never see the floor, so the lowest plane only
