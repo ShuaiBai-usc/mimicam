@@ -45,15 +45,15 @@ final class ARCaptureService: NSObject, CaptureService, ARSessionDelegate, @unch
     private(set) var planFrame: simd_float4x4?
     /// Floor height in plan coordinates (negative: below the table top).
     private(set) var floorOffset: Float = -0.75
+    /// Walls and tall furniture ARKit has found as vertical planes, in plan coordinates.
+    /// The guide keeps the ghost phone clear of them (see GuideFit), with or without a scan.
+    private(set) var seenWalls: [SceneLink.Wall] = []
     /// The room scan this session is using, if any (see SceneLink).
     private(set) var sceneLink: SceneLink?
     /// Where the session is with the room scan.
     private(set) var sceneState: SceneState = .none
     /// Digital zoom the plan's lens needs on this phone's camera (1 = none).
     private(set) var lensZoom: Double = 1
-    /// Walls and tall furniture ARKit has found as vertical planes, in plan coordinates.
-    /// The guide keeps the ghost phone clear of them (see GuideFit), with or without a scan.
-    private(set) var seenWalls: [SceneLink.Wall] = []
 
     enum SceneState: Equatable {
         /// No scan, or the scan could not be found again: plane detection only.
