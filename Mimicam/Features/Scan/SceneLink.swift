@@ -4,8 +4,9 @@
 // The scan and the guide share one ARSession. When a scan ends we drop an anchor at
 // the contract's origin (the frame RoomScanConverter uses) and keep the session
 // running; the guide carries on in it and takes the table, floor and walls from the
-// scan instead of guessing them from plane detection. Every visit to a room starts
-// with a scan, so nothing is saved between sessions.
+// scan instead of guessing them from plane detection. A scan the user saves keeps
+// the session's world map (anchor included) in SavedSpaceStore, so a later visit can
+// skip the scan: Capture loads the map and the anchor reappears once ARKit finds the room.
 // These types are P4's own storage, not part of the contract.
 
 import ARKit
