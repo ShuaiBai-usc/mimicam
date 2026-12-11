@@ -45,6 +45,10 @@ final class GuideModel: @unchecked Sendable {
     @ObservationIgnored private var _scene: SceneLink?
     @ObservationIgnored private var _sceneRevision = 0
     @ObservationIgnored private var _zoom: Float = 1
+    /// User's hand correction of the plan frame (drag and twist on the camera view):
+    /// a move along the floor in world meters (x, z) and a turn about the plan origin.
+    @ObservationIgnored private var _nudge = SIMD2<Float>(0, 0)
+    @ObservationIgnored private var _yaw: Float = 0
 
     /// Position and angle tolerances for "lined up" (task card P4-03: 3 cm, 3°).
     static let positionTolerance: Float = 0.03
@@ -52,7 +56,31 @@ final class GuideModel: @unchecked Sendable {
     static let rollTolerance: Float = 8
 
     func configure(plan: ShotPlan?) {
-        lock.lock(); _plan = plan; _revision += 1; lock.unlock()
+        lock.lock(); _plan = plan; _revision += 1; _nudge = .zero; _yaw = 0; lock.unlock()
+    }
+
+    // MARK: Hand correction
+    // The frame from ARKit can land the ghost in a wall when the table is guessed
+    // from planes. Dragging moves the whole set along the floor, twisting turns it
+    // about the table, double-tap puts it back. Height and tilt guidance are not
+    // affected: they measure from the table top, which a floor move does not change.
+
+    func moveBy(_ delta: SIMD2<Float>) {
+        lock.lock(); _nudge += delta; lock.unlock()
+    }
+
+    func turnBy(_ radians: Float) {
+        lock.lock(); _yaw += radians; lock.unlock()
+    }
+
+    func resetAdjustment() {
+        lock.lock(); _nudge = .zero; _yaw = 0; lock.unlock()
+    }
+
+    /// Height of the plan origin (table top) in the world, for turning a touch into a floor point.
+    var originHeight: Float? {
+        lock.lock(); defer { lock.unlock() }
+        return _frame?.columns.3.y
     }
 
     func setMode(_ mode: GuideMode) {
@@ -89,7 +117,13 @@ final class GuideModel: @unchecked Sendable {
 
     fileprivate func snapshot() -> Snapshot {
         lock.lock(); defer { lock.unlock() }
-        return Snapshot(plan: _plan, mode: _mode, frame: _frame, floor: _floor, revision: _revision,
+        let adjusted = _frame.map { frame -> simd_float4x4 in
+            var moved = frame * simd_float4x4(simd_quatf(angle: _yaw, axis: SIMD3(0, 1, 0)))
+            moved.columns.3.x += _nudge.x
+            moved.columns.3.z += _nudge.y
+            return moved
+        }
+        return Snapshot(plan: _plan, mode: _mode, frame: adjusted, floor: _floor, revision: _revision,
                         scene: _scene, sceneRevision: _sceneRevision, zoom: _zoom)
     }
 
@@ -130,6 +164,18 @@ struct GuideARView: UIViewRepresentable {
         view.rendersCameraGrain = false
         view.delegate = context.coordinator
         view.scene.rootNode.addChildNode(context.coordinator.planRoot)
+
+        // Hand correction: one finger drags the set along the floor, two fingers turn it,
+        // double-tap resets. DESIGN-GAP: Figma has no gesture for the AR guide.
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(GuideRenderer.handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        let turn = UIRotationGestureRecognizer(target: context.coordinator, action: #selector(GuideRenderer.handleTurn(_:)))
+        let reset = UITapGestureRecognizer(target: context.coordinator, action: #selector(GuideRenderer.handleReset(_:)))
+        reset.numberOfTapsRequired = 2
+        for recognizer in [pan, turn, reset] as [UIGestureRecognizer] {
+            recognizer.delegate = context.coordinator
+            view.addGestureRecognizer(recognizer)
+        }
         return view
     }
 
@@ -137,7 +183,7 @@ struct GuideARView: UIViewRepresentable {
 }
 
 /// Builds and moves the SceneKit nodes. Runs on SceneKit's render thread.
-final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
+final class GuideRenderer: NSObject, ARSCNViewDelegate, UIGestureRecognizerDelegate, @unchecked Sendable {
     let planRoot = SCNNode()
     private let model: GuideModel
     private let ghost = SCNNode()
@@ -159,6 +205,52 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
     private let frameDistance: Float = 0.6
     /// The frame is drawn a little inside the true view so it shows inside the screen edges.
     private let frameInset: Float = 0.9
+
+    // MARK: Hand correction gestures (main thread)
+
+    private var lastFloorPoint: SIMD2<Float>?
+
+    @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard let view = gesture.view as? ARSCNView else { return }
+        let point = floorPoint(in: view, at: gesture.location(in: view))
+        switch gesture.state {
+        case .began:
+            lastFloorPoint = point
+        case .changed:
+            // Ignore jumps from touches near the horizon, where the floor point runs far away.
+            if let point, let last = lastFloorPoint, simd_length(point - last) < 0.5 { model.moveBy(point - last) }
+            lastFloorPoint = point ?? lastFloorPoint
+        default:
+            lastFloorPoint = nil
+        }
+    }
+
+    @objc func handleTurn(_ gesture: UIRotationGestureRecognizer) {
+        // Screen rotation is clockwise-positive; a turn about +y seen from above is counterclockwise.
+        model.turnBy(-Float(gesture.rotation))
+        gesture.rotation = 0
+    }
+
+    @objc func handleReset(_ gesture: UITapGestureRecognizer) {
+        model.resetAdjustment()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    /// Where the touch's ray meets the horizontal plane through the table top, as world (x, z).
+    private func floorPoint(in view: ARSCNView, at point: CGPoint) -> SIMD2<Float>? {
+        guard let height = model.originHeight else { return nil }
+        let near = view.unprojectPoint(SCNVector3(Float(point.x), Float(point.y), 0))
+        let far = view.unprojectPoint(SCNVector3(Float(point.x), Float(point.y), 1))
+        let dy = far.y - near.y
+        guard abs(dy) > 1e-5 else { return nil }
+        let t = (height - near.y) / dy
+        guard t > 0, t.isFinite else { return nil }
+        return SIMD2(near.x + (far.x - near.x) * t, near.z + (far.z - near.z) * t)
+    }
 
     init(model: GuideModel) {
         self.model = model
@@ -359,5 +451,31 @@ final class GuideRenderer: NSObject, ARSCNViewDelegate, @unchecked Sendable {
         var dx = x - size.width / 2, dy = y - size.height / 2
         if behind { dx = -dx; dy = -dy }
         return atan2(Double(dy), Double(dx))
+    }
+}
+
+/// One-line hint shown for a few seconds when the guide first appears, so the drag is
+/// discoverable. DESIGN-GAP: not in Figma.
+struct GuideAdjustHint: View {
+    let visible: Bool
+    @State private var shown = false
+
+    var body: some View {
+        Text("Drag to move the guide · Twist to turn · Double-tap to reset")
+            .font(DS.Typography.detail)
+            .foregroundStyle(DS.Palette.paper)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, DS.Spacing.m)
+            .padding(.vertical, DS.Spacing.s)
+            .background(DS.Palette.scrimSoft, in: Capsule())
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(false)
+            .padding(.horizontal, DS.Spacing.screen)
+            .task(id: visible) {
+                guard visible else { return }
+                withAnimation(.smooth(duration: 0.35)) { shown = true }
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                withAnimation(.smooth(duration: 0.35)) { shown = false }
+            }
     }
 }
