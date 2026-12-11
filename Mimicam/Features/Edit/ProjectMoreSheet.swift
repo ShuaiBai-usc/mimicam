@@ -9,9 +9,15 @@ struct ProjectMoreSheet: View {
     let keptTakeURLs: [URL]
     let onRename: () -> Void
     let onDelete: () -> Void
+    /// Project · shots only: pick some shots and make them their own project.
+    var onChooseShots: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: Layout.rowGap) {
+            if let onChooseShots {
+                // DESIGN-GAP: not in 74:893. Added so a project can be just the shots the user picks.
+                row(icon: "icon-check", title: "New project from shots", action: onChooseShots)
+            }
             row(icon: "icon-edit", title: "Rename", action: onRename)
             ShareLink(items: keptTakeURLs) {
                 label(icon: "icon-share", title: "Share", isDestructive: false)

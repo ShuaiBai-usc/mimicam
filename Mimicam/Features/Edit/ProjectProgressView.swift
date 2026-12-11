@@ -234,11 +234,9 @@ struct ProjectProgressView: View {
 
     private func deleteProject() {
         guard let project else { return }
-        for take in project.takes {
-            try? FileManager.default.removeItem(atPath: take.videoPath)
-        }
         Task {
-            await services.store.delete(id: project.id)
+            // Keeps files that a project made from chosen shots still uses.
+            await ProjectActions.delete(project, store: services.store)
             isDeleteConfirmPresented = false
             router.popToRoot()
         }
@@ -262,7 +260,7 @@ struct ProjectProgressView: View {
 
 // MARK: - Rename (DESIGN-GAP, inside the Project more sheet)
 
-private struct RenameProjectForm: View {
+struct RenameProjectForm: View {
     @Binding var text: String
     let onCancel: () -> Void
     let onSave: () -> Void
@@ -351,7 +349,7 @@ private struct ProgressPill: View {
 
 // MARK: - Delete confirm (95:1433)
 
-private struct DeleteProjectConfirm: View {
+struct DeleteProjectConfirm: View {
     let onCancel: () -> Void
     let onDelete: () -> Void
 
